@@ -30,7 +30,7 @@ public:
   const llvm::Module &module() const;
 
 private:
-  llvm::Type *llvmType(Type type) const;
+  llvm::Type *llvmType(Type type);
   llvm::Function *declareFunction(const Signature &signature);
   void generateFunction(const Function &function);
   void generateTopLevelExpression(const Expr &expression);

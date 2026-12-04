@@ -25,7 +25,7 @@ CodeGenerator::fail(SourceLocation location,
   throw CodegenError(location, message);
 }
 
-llvm::Type *CodeGenerator::llvmType(Type type) const {
+llvm::Type *CodeGenerator::llvmType(Type type) {
   switch (type) {
   case Type::Float:
     return llvm::Type::getDoubleTy(context_);

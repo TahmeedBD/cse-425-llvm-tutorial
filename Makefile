@@ -9,7 +9,8 @@ CODEGEN = src/codegen.cpp
 COMPILER = $(FRONTEND) $(SEMANTIC) $(CODEGEN)
 SRC = toy.cpp $(COMPILER)
 HEADERS = src/lexer.h src/parser.h src/ast.h src/semantic.h src/codegen.h
-LLVM_CXXFLAGS = $(shell $(LLVM_CONFIG) --cxxflags)
+# Treat third-party LLVM headers as system headers; retain warnings for our code.
+LLVM_CXXFLAGS = $(patsubst -I%,-isystem %,$(shell $(LLVM_CONFIG) --cxxflags))
 LLVM_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis)
 
 LEXER_TEST = build/lexer-test

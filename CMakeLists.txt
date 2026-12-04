@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 find_package(LLVM 21.1 REQUIRED CONFIG)
-message(STATUS "Found LLVM \${LLVM_PACKAGE_VERSION}")
+message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
 
 add_library(toy_lexer src/lexer.cpp)
 target_include_directories(toy_lexer PUBLIC src)
@@ -18,16 +18,14 @@ add_library(toy_semantic src/semantic.cpp)
 target_link_libraries(toy_semantic PUBLIC toy_parser)
 
 llvm_map_components_to_libnames(LLVM_LIBS core analysis support)
-separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND "\${LLVM_DEFINITIONS}")
+separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND "${LLVM_DEFINITIONS}")
 
 add_library(toy_codegen src/codegen.cpp)
-target_include_directories(toy_codegen SYSTEM PUBLIC \${LLVM_INCLUDE_DIRS})
-target_compile_options(toy_codegen PRIVATE \${LLVM_DEFINITIONS_LIST})
-target_link_libraries(toy_codegen PUBLIC toy_semantic \${LLVM_LIBS})
+target_include_directories(toy_codegen SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
+target_compile_options(toy_codegen PUBLIC ${LLVM_DEFINITIONS_LIST})
+target_link_libraries(toy_codegen PUBLIC toy_semantic ${LLVM_LIBS})
 
 add_executable(toy toy.cpp)
-target_include_directories(toy SYSTEM PRIVATE \${LLVM_INCLUDE_DIRS})
-target_compile_options(toy PRIVATE \${LLVM_DEFINITIONS_LIST})
 target_link_libraries(toy PRIVATE toy_codegen)
 
 include(CTest)
