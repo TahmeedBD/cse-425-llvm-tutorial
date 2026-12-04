@@ -87,7 +87,7 @@ if "$toy" --emit-obj "$test_dir/library.toy" > "$test_dir/output" 2> "$test_dir/
 else
   test "$?" -eq 2
 fi
-grep -Fq 'toy --emit-obj -o output-file' "$test_dir/error"
+grep -Fq 'toy --emit-obj [-g] -o output-file' "$test_dir/error"
 
 cp "$test_dir/library.o" "$test_dir/before.o"
 if printf 'function f() -> float:\n    return 2\nf()\n' |

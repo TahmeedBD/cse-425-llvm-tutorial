@@ -39,7 +39,8 @@ struct GeneratedProgram {
 
 GeneratedProgram generateIR(const std::string &moduleName,
                             const Program &program,
-                            const SemanticModel &semantics);
+                            const SemanticModel &semantics,
+                            bool debugInfo = false);
 
 } // namespace toy
 

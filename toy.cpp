@@ -60,18 +60,20 @@ int dumpTokens(std::string source, const char *name) {
 
 void usage(std::ostream &out) {
   out << "usage: toy [--opt | --run | --ast | --tokens] [source-file]\n"
-         "       toy --emit-obj -o output-file [source-file]\n"
+         "       toy --emit-obj [-g] -o output-file [source-file]\n"
          "  default: generate and print LLVM IR\n"
          "  --opt:   optimize and print LLVM IR\n"
          "  --run:   execute top-level expressions and print their results\n"
          "  --ast:   print the parsed abstract syntax tree\n"
-         "  --tokens: print the lexer token stream\n";
+         "  --tokens: print the lexer token stream\n"
+         "  -g:      emit DWARF debug information in an unoptimized object\n";
 }
 
 } // namespace
 
 int main(int argc, char **argv) {
   OutputMode mode = OutputMode::LLVMIR;
+  bool debugInfo = false;
   std::string objectPath;
   int index = 1;
   if (index < argc) {
@@ -89,18 +91,23 @@ int main(int argc, char **argv) {
       mode = OutputMode::Run;
       ++index;
     } else if (option == "--emit-obj") {
-      if (argc < 4 || std::string(argv[2]) != "-o") {
+      ++index;
+      if (index < argc && std::string(argv[index]) == "-g") {
+        debugInfo = true;
+        ++index;
+      }
+      if (argc - index < 2 || std::string(argv[index]) != "-o") {
         usage(std::cerr);
         return 2;
       }
-      objectPath = argv[3];
+      objectPath = argv[index + 1];
       if (objectPath.empty() || objectPath == "-" ||
           objectPath.rfind("--", 0) == 0) {
         usage(std::cerr);
         return 2;
       }
       mode = OutputMode::Object;
-      index += 3;
+      index += 2;
     } else if (option == "--help") {
       usage(std::cout);
       return 0;
@@ -110,8 +117,8 @@ int main(int argc, char **argv) {
     }
   }
 
-  if (argc - index > 1 ||
-      (index < argc && std::string(argv[index]).rfind("--", 0) == 0)) {
+  const std::string inputPath = index < argc ? argv[index] : "";
+  if (argc - index > 1 || inputPath.rfind("--", 0) == 0 || inputPath == "-g") {
     usage(std::cerr);
     return 2;
   }
@@ -143,7 +150,7 @@ int main(int argc, char **argv) {
     }
 
     const auto semantics = toy::SemanticAnalyzer().analyze(program);
-    auto generated = toy::generateIR(name, program, semantics);
+    auto generated = toy::generateIR(name, program, semantics, debugInfo);
     if (mode == OutputMode::Run) {
       toy::runProgram(std::move(generated), std::cout);
     } else if (mode == OutputMode::Object) {

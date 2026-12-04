@@ -4,6 +4,7 @@
 #include "optimizer.h"
 
 #include <llvm/ADT/SmallString.h>
+#include <llvm/IR/DebugInfo.h>
 #include <llvm/IR/LegacyPassManager.h>
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Support/CodeGen.h>
@@ -17,6 +18,7 @@
 #include <llvm/TargetParser/Host.h>
 
 #include <memory>
+#include <optional>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -96,17 +98,21 @@ void emitObject(GeneratedProgram program, const std::string &path) {
   const auto *target = llvm::TargetRegistry::lookupTarget(triple, diagnostic);
   if (!target)
     throw CodegenError({}, "cannot find LLVM native target: " + diagnostic);
+  auto &module = *program.module;
+  const bool debugInfo = llvm::getDebugMetadataVersionFromModule(module) != 0;
+  const auto level =
+      debugInfo ? llvm::CodeGenOptLevel::None : llvm::CodeGenOptLevel::Default;
   const std::unique_ptr<llvm::TargetMachine> machine(
       target->createTargetMachine(triple, "generic", "", llvm::TargetOptions{},
-                                  llvm::Reloc::PIC_));
+                                  llvm::Reloc::PIC_, std::nullopt, level));
   if (!machine)
     throw CodegenError({}, "cannot create LLVM native target machine");
 
-  auto &module = *program.module;
   module.setTargetTriple(triple);
   module.setDataLayout(machine->createDataLayout());
   exportFunctions(module);
-  optimizeIR(module);
+  if (!debugInfo)
+    optimizeIR(module);
 
   if (auto error = writeObject(module, *machine, path))
     throw CodegenError({}, "cannot write object file '" + path +

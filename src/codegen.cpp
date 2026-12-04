@@ -1,4 +1,5 @@
 #include "codegen.h"
+#include "debug_info.h"
 
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
@@ -25,9 +26,13 @@ namespace {
 
 class CodeGenerator {
 public:
-  CodeGenerator(GeneratedProgram &output, const SemanticModel &semantics)
+  CodeGenerator(GeneratedProgram &output, const SemanticModel &semantics,
+                bool debugInfo)
       : module_(*output.module), builder_(*output.context),
-        semantics_(semantics), expressions_(output.expressions) {}
+        semantics_(semantics), expressions_(output.expressions) {
+    if (debugInfo)
+      debug_ = std::make_unique<DebugInfo>(module_, builder_);
+  }
 
   void generate(const Program &program);
 
@@ -40,6 +45,7 @@ private:
   void generateDeclaration(const DeclarationStmt &declaration);
   void generateAssignment(const AssignmentStmt &assignment);
   void generateTopLevelExpression(const Expr &expression);
+  llvm::AllocaInst *storeLocal(llvm::Value *value, const std::string &name);
   llvm::Value *findLocal(const std::string &name,
                          SourceLocation location) const;
   llvm::Value *generateExpression(const Expr &expression);
@@ -47,12 +53,14 @@ private:
   llvm::Value *generateLogical(const BinaryExpr &binary);
   void verifyFunction(const llvm::Function &function,
                       SourceLocation location) const;
+  void setLocation(SourceLocation location);
 
   llvm::Module &module_;
   llvm::IRBuilder<> builder_;
   const SemanticModel &semantics_;
   std::vector<TopLevelExpression> &expressions_;
   LocalScopes<llvm::Value *> variables_;
+  std::unique_ptr<DebugInfo> debug_;
 };
 
 llvm::Type *CodeGenerator::llvmType(Type type) {
@@ -112,6 +120,9 @@ void CodeGenerator::generate(const Program &program) {
       generateTopLevelExpression(**expression);
   }
 
+  if (debug_)
+    debug_->finalize();
+
   std::string diagnostic;
   llvm::raw_string_ostream output(diagnostic);
   if (llvm::verifyModule(module_, &output)) {
@@ -133,24 +144,39 @@ void CodeGenerator::generateFunction(const Function &function) {
       llvm::BasicBlock::Create(builder_.getContext(), "entry", irFunction);
   builder_.SetInsertPoint(entry);
   variables_.reset();
+  if (debug_)
+    debug_->beginFunction(*irFunction, function.signature,
+                          function.body.location);
 
+  unsigned index = 0;
   auto parameter = function.signature.parameters.begin();
   for (auto &argument : irFunction->args()) {
-    variables_.declare(parameter->name, &argument);
+    llvm::Value *binding = &argument;
+    if (debug_) {
+      binding = storeLocal(&argument, parameter->name);
+      debug_->declareParameter(binding, *parameter, ++index);
+    }
+    variables_.declare(parameter->name, binding);
     ++parameter;
   }
 
   generateBlock(function.body);
+  if (debug_)
+    debug_->endFunction(*irFunction);
   verifyFunction(*irFunction, function.signature.location);
 }
 
 void CodeGenerator::generateBlock(const Block &block) {
+  auto *entryScope = debug_ ? debug_->scope() : nullptr;
   for (const auto &statement : block.statements) {
     switch (statement->kind) {
-    case StatementKind::Return:
-      builder_.CreateRet(generateExpression(
-          *static_cast<const ReturnStmt &>(*statement).value));
+    case StatementKind::Return: {
+      auto *value = generateExpression(
+          *static_cast<const ReturnStmt &>(*statement).value);
+      setLocation(statement->location);
+      builder_.CreateRet(value);
       break;
+    }
     case StatementKind::For:
       generateFor(static_cast<const ForStmt &>(*statement));
       break;
@@ -166,9 +192,12 @@ void CodeGenerator::generateBlock(const Block &block) {
       break;
     }
   }
+  if (debug_)
+    debug_->setScope(entryScope);
 }
 
 void CodeGenerator::generateFor(const ForStmt &loop) {
+  auto *outerScope = debug_ ? debug_->scope() : nullptr;
   auto *initial = generateExpression(*loop.initial);
   auto *preheader = builder_.GetInsertBlock();
   auto *function = preheader->getParent();
@@ -177,6 +206,7 @@ void CodeGenerator::generateFor(const ForStmt &loop) {
   auto *body = llvm::BasicBlock::Create(context, "for.body", function);
   auto *exit = llvm::BasicBlock::Create(context, "for.exit", function);
 
+  setLocation(loop.location);
   builder_.CreateBr(header);
   builder_.SetInsertPoint(header);
   auto *counter =
@@ -184,36 +214,64 @@ void CodeGenerator::generateFor(const ForStmt &loop) {
   counter->addIncoming(initial, preheader);
 
   variables_.push();
-  variables_.declare(loop.counter, counter);
+  llvm::Value *binding = counter;
+  if (debug_) {
+    binding = storeLocal(counter, loop.counter);
+    debug_->pushScope(loop.location);
+    debug_->declareLocal(binding, loop.counter, loop.counterType,
+                         loop.location);
+  }
+  variables_.declare(loop.counter, binding);
   auto *condition = generateExpression(*loop.condition);
+  setLocation(loop.condition->location);
   builder_.CreateCondBr(condition, body, exit);
 
   builder_.SetInsertPoint(body);
   variables_.push();
+  auto *counterScope = debug_ ? debug_->scope() : nullptr;
+  if (debug_)
+    debug_->pushScope(loop.body.location);
   generateBlock(loop.body);
+  if (debug_)
+    debug_->setScope(counterScope);
   variables_.pop();
   llvm::Value *step = loop.step
                           ? generateExpression(*loop.step)
                           : llvm::ConstantFP::get(counter->getType(), 1.0);
+  setLocation(loop.step ? loop.step->location : loop.location);
   auto *next = builder_.CreateFAdd(counter, step, "for.next");
   // Nested control flow can leave the builder in a different body block.
   counter->addIncoming(next, builder_.GetInsertBlock());
   builder_.CreateBr(header);
 
   variables_.pop();
+  if (debug_)
+    debug_->setScope(outerScope);
   builder_.SetInsertPoint(exit);
+}
+
+llvm::AllocaInst *CodeGenerator::storeLocal(llvm::Value *value,
+                                            const std::string &name) {
+  auto &entry = builder_.GetInsertBlock()->getParent()->getEntryBlock();
+  llvm::IRBuilder<> entryBuilder(&entry, entry.begin());
+  entryBuilder.SetCurrentDebugLocation({});
+  auto *slot =
+      entryBuilder.CreateAlloca(value->getType(), nullptr, name + ".addr");
+  builder_.CreateStore(value, slot);
+  return slot;
 }
 
 void CodeGenerator::generateDeclaration(const DeclarationStmt &declaration) {
   auto *initial = generateExpression(*declaration.initializer);
+  setLocation(declaration.location);
   llvm::Value *binding = initial;
-  if (declaration.isMutable) {
-    auto &entry = builder_.GetInsertBlock()->getParent()->getEntryBlock();
-    llvm::IRBuilder<> entryBuilder(&entry, entry.begin());
-    auto *slot = entryBuilder.CreateAlloca(llvmType(declaration.type), nullptr,
-                                           declaration.name + ".addr");
-    builder_.CreateStore(initial, slot);
-    binding = slot;
+  if (declaration.isMutable || debug_)
+    binding = storeLocal(initial, declaration.name);
+  if (debug_) {
+    // A shadowing binding becomes visible after its initializer has run.
+    debug_->pushScope(declaration.location);
+    debug_->declareLocal(binding, declaration.name, declaration.type,
+                         declaration.location);
   }
   variables_.declare(declaration.name, binding);
 }
@@ -225,6 +283,7 @@ void CodeGenerator::generateAssignment(const AssignmentStmt &assignment) {
     fail(assignment.location, "internal error: missing mutable storage for '" +
                                   assignment.name + "'");
   auto *value = generateExpression(*assignment.value);
+  setLocation(assignment.location);
   builder_.CreateStore(value, slot);
 }
 
@@ -235,19 +294,23 @@ llvm::Value *CodeGenerator::generateIf(const IfExpr &conditional) {
   auto *thenBlock = llvm::BasicBlock::Create(context, "if.then", function);
   auto *elseBlock = llvm::BasicBlock::Create(context, "if.else", function);
   auto *merge = llvm::BasicBlock::Create(context, "if.merge", function);
+  setLocation(conditional.condition->location);
   builder_.CreateCondBr(condition, thenBlock, elseBlock);
 
   builder_.SetInsertPoint(thenBlock);
   auto *thenValue = generateExpression(*conditional.thenValue);
+  setLocation(conditional.thenValue->location);
   builder_.CreateBr(merge);
   auto *thenEnd = builder_.GetInsertBlock();
 
   builder_.SetInsertPoint(elseBlock);
   auto *elseValue = generateExpression(*conditional.elseValue);
+  setLocation(conditional.elseValue->location);
   builder_.CreateBr(merge);
   auto *elseEnd = builder_.GetInsertBlock();
 
   builder_.SetInsertPoint(merge);
+  setLocation(conditional.location);
   auto *result = builder_.CreatePHI(llvmType(semantics_.typeOf(conditional)), 2,
                                     "if.value");
   result->addIncoming(thenValue, thenEnd);
@@ -264,6 +327,7 @@ llvm::Value *CodeGenerator::generateLogical(const BinaryExpr &binary) {
   auto *merge = llvm::BasicBlock::Create(context, "logic.merge", function);
 
   const bool isOr = binary.op == "or";
+  setLocation(binary.location);
   if (isOr)
     builder_.CreateCondBr(left, merge, rightBlock);
   else
@@ -272,9 +336,11 @@ llvm::Value *CodeGenerator::generateLogical(const BinaryExpr &binary) {
   builder_.SetInsertPoint(rightBlock);
   auto *right = generateExpression(*binary.right);
   auto *rightEnd = builder_.GetInsertBlock();
+  setLocation(binary.right->location);
   builder_.CreateBr(merge);
 
   builder_.SetInsertPoint(merge);
+  setLocation(binary.location);
   auto *result = builder_.CreatePHI(builder_.getInt1Ty(), 2, "logic.value");
   result->addIncoming(builder_.getInt1(isOr), leftEnd);
   result->addIncoming(right, rightEnd);
@@ -304,6 +370,11 @@ llvm::Value *CodeGenerator::findLocal(const std::string &name,
   return *binding;
 }
 
+void CodeGenerator::setLocation(SourceLocation location) {
+  if (debug_)
+    debug_->setLocation(location);
+}
+
 llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
   switch (expression.kind) {
   case ExprKind::Number: {
@@ -319,6 +390,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
   case ExprKind::Variable: {
     const auto &variable = static_cast<const VariableExpr &>(expression);
     auto *binding = findLocal(variable.name, variable.location);
+    setLocation(variable.location);
     if (auto *slot = llvm::dyn_cast<llvm::AllocaInst>(binding))
       return builder_.CreateLoad(slot->getAllocatedType(), slot, variable.name);
     return binding;
@@ -327,6 +399,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
   case ExprKind::Unary: {
     const auto &unary = static_cast<const UnaryExpr &>(expression);
     auto *operand = generateExpression(*unary.operand);
+    setLocation(unary.location);
     if (unary.op == "-")
       return builder_.CreateFNeg(operand, "negtmp");
     if (unary.op == "not")
@@ -341,6 +414,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
       return generateLogical(binary);
     auto *left = generateExpression(*binary.left);
     auto *right = generateExpression(*binary.right);
+    setLocation(binary.location);
 
     if (op == "+")
       return builder_.CreateFAdd(left, right, "addtmp");
@@ -385,6 +459,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
     arguments.reserve(call.arguments.size());
     for (const auto &argument : call.arguments)
       arguments.push_back(generateExpression(*argument));
+    setLocation(call.location);
     return builder_.CreateCall(callee, arguments, "calltmp");
   }
 
@@ -399,9 +474,9 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
 
 GeneratedProgram generateIR(const std::string &moduleName,
                             const Program &program,
-                            const SemanticModel &semantics) {
+                            const SemanticModel &semantics, bool debugInfo) {
   GeneratedProgram output(moduleName);
-  CodeGenerator(output, semantics).generate(program);
+  CodeGenerator(output, semantics, debugInfo).generate(program);
   return output;
 }
 
