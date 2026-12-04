@@ -27,6 +27,7 @@ void expectNumber(const char *source, double value) {
   require(token.kind == TokenKind::Number && token.number == value &&
               token.lexeme == source,
           "valid numeric literal");
+  expect(lexer, TokenKind::Newline, "");
   expect(lexer, TokenKind::Eof, "");
 }
 
@@ -35,7 +36,10 @@ void expectError(const char *source) {
   const auto token = lexer.next();
   require(token.kind == TokenKind::Error && !token.diagnostic.empty(),
           "expected lexical diagnostic");
-  expect(lexer, TokenKind::Eof, "");
+  auto end = lexer.next();
+  if (end.kind == TokenKind::Newline)
+    end = lexer.next();
+  require(end.kind == TokenKind::Eof, "expected EOF after error");
 }
 
 } // namespace
@@ -48,6 +52,7 @@ int main() {
   expect(b, TokenKind::Identifier, "_id2");
   expect(b, TokenKind::Identifier, "fn");
   expect(b, TokenKind::Identifier, "func");
+  expect(b, TokenKind::Newline, "");
   expect(b, TokenKind::Eof, "");
   expect(a, TokenKind::Symbol, "(");
   expect(a, TokenKind::Identifier, "x");
@@ -57,6 +62,7 @@ int main() {
   expect(a, TokenKind::Symbol, "*");
   expect(a, TokenKind::Identifier, "x");
   expect(a, TokenKind::Symbol, ";");
+  expect(a, TokenKind::Newline, "");
   expect(a, TokenKind::Eof, "");
   expect(a, TokenKind::Eof, "");
 
@@ -86,15 +92,78 @@ int main() {
   expect(dot, TokenKind::Symbol, ".");
   expect(dot, TokenKind::Symbol, "-");
   expect(dot, TokenKind::Number, "2");
+  expect(dot, TokenKind::Newline, "");
   expect(dot, TokenKind::Eof, "");
 
-  Lexer comments("// first\r\n/* x\n y */  function / // last");
+  Lexer comments("// first\r\n/* x\n y */function / // last");
   const auto keyword = comments.next();
   require(keyword.kind == TokenKind::Function && keyword.location.line == 3 &&
-              keyword.location.column == 8,
+              keyword.location.column == 6,
           "comment skipping and source positions");
   expect(comments, TokenKind::Symbol, "/");
+  expect(comments, TokenKind::Newline, "");
   expect(comments, TokenKind::Eof, "");
+
+  Lexer layout("function f():\r\n"
+               "    // ignored\n"
+               "\n"
+               "    return (\n"
+               "  1 +\n"
+               "\t2)\n"
+               "3");
+  expect(layout, TokenKind::Function, "function");
+  expect(layout, TokenKind::Identifier, "f");
+  expect(layout, TokenKind::Symbol, "(");
+  expect(layout, TokenKind::Symbol, ")");
+  expect(layout, TokenKind::Symbol, ":");
+  expect(layout, TokenKind::Newline, "\r\n");
+  expect(layout, TokenKind::Indent, "");
+  expect(layout, TokenKind::Return, "return");
+  expect(layout, TokenKind::Symbol, "(");
+  expect(layout, TokenKind::Number, "1");
+  expect(layout, TokenKind::Symbol, "+");
+  expect(layout, TokenKind::Number, "2");
+  expect(layout, TokenKind::Symbol, ")");
+  expect(layout, TokenKind::Newline, "\n");
+  expect(layout, TokenKind::Dedent, "");
+  expect(layout, TokenKind::Number, "3");
+  expect(layout, TokenKind::Newline, "");
+  expect(layout, TokenKind::Eof, "");
+
+  Lexer nested("a\n    b\n        c");
+  expect(nested, TokenKind::Identifier, "a");
+  expect(nested, TokenKind::Newline, "\n");
+  expect(nested, TokenKind::Indent, "");
+  expect(nested, TokenKind::Identifier, "b");
+  expect(nested, TokenKind::Newline, "\n");
+  expect(nested, TokenKind::Indent, "");
+  expect(nested, TokenKind::Identifier, "c");
+  expect(nested, TokenKind::Newline, "");
+  expect(nested, TokenKind::Dedent, "");
+  expect(nested, TokenKind::Dedent, "");
+  expect(nested, TokenKind::Eof, "");
+
+  for (const char *source : {"  x", "\tx", "        x",
+                             "a\n    b\n  c"}) {
+    Lexer bad(source);
+    auto token = bad.next();
+    while (token.kind != TokenKind::Error && token.kind != TokenKind::Eof)
+      token = bad.next();
+    require(token.kind == TokenKind::Error, "invalid indentation");
+  }
+
+  Lexer operators("-> == != <= >= - >");
+  for (const char *op : {"->", "==", "!=", "<=", ">=", "-", ">"})
+    expect(operators, TokenKind::Symbol, op);
+  expect(operators, TokenKind::Newline, "");
+  expect(operators, TokenKind::Eof, "");
+
+  Lexer block("a /* comment\n continued */b\n");
+  expect(block, TokenKind::Identifier, "a");
+  expect(block, TokenKind::Newline, "\n");
+  expect(block, TokenKind::Identifier, "b");
+  expect(block, TokenKind::Newline, "\n");
+  expect(block, TokenKind::Eof, "");
 
   std::cout << "All lexer tests passed.\n";
 }

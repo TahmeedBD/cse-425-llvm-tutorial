@@ -2,6 +2,8 @@
 #define TOY_LEXER_H
 
 #include <cstddef>
+#include <deque>
+#include <vector>
 #include <string>
 
 namespace toy {
@@ -13,6 +15,9 @@ enum class TokenKind {
   Identifier,
   Number,
   Symbol,
+  Newline,
+  Indent,
+  Dedent,
   Error
 };
 
@@ -44,9 +49,19 @@ private:
   Token make(TokenKind kind, SourceLocation start) const;
   Token error(SourceLocation start, const char *message) const;
   Token number();
+  void newline();
+  Token applyIndentation();
+  Token takePending();
 
   std::string source_;
   SourceLocation cursor_;
+  std::vector<std::size_t> indents_{0};
+  std::deque<Token> pending_;
+  std::size_t indentation_ = 0;
+  std::size_t parenDepth_ = 0;
+  bool lineStart_ = true;
+  bool lineHasToken_ = false;
+  bool invalidIndent_ = false;
 };
 
 } // namespace toy

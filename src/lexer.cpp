@@ -15,10 +15,11 @@ bool isIdentifierStart(char c) {
 
 bool isIdentifierPart(char c) { return isIdentifierStart(c) || isDigit(c); }
 
-bool isSpace(char c) {
-  return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' ||
-         c == '\v';
+bool isHorizontalSpace(char c) {
+  return c == ' ' || c == '\t' || c == '\f' || c == '\v';
 }
+
+bool isNewline(char c) { return c == '\r' || c == '\n'; }
 
 } // namespace
 
@@ -36,6 +37,12 @@ const char *tokenName(TokenKind kind) {
     return "NUMBER";
   case TokenKind::Symbol:
     return "SYMBOL";
+  case TokenKind::Newline:
+    return "NEWLINE";
+  case TokenKind::Indent:
+    return "INDENT";
+  case TokenKind::Dedent:
+    return "DEDENT";
   case TokenKind::Error:
     return "ERROR";
   }
@@ -115,32 +122,119 @@ Token Lexer::number() {
   return token;
 }
 
+// Consume one physical line ending. Only an outer, nonempty logical line
+// produces a NEWLINE token.
+void Lexer::newline() {
+  const auto start = cursor_;
+  if (advance() == '\r' && peek() == '\n')
+    advance();
+  if (parenDepth_ == 0 && lineHasToken_) {
+    pending_.push_back(make(TokenKind::Newline, start));
+    lineHasToken_ = false;
+  }
+  lineStart_ = true;
+  indentation_ = 0;
+  invalidIndent_ = false;
+}
+
+Token Lexer::takePending() {
+  Token token = std::move(pending_.front());
+  pending_.pop_front();
+  return token;
+}
+
+Token Lexer::applyIndentation() {
+  lineStart_ = false;
+  const auto start = cursor_;
+  if (invalidIndent_ || indentation_ % 4 != 0)
+    return error(start, "indentation must use multiples of four spaces");
+  if (indentation_ > indents_.back()) {
+    if (indentation_ != indents_.back() + 4)
+      return error(start, "indentation must increase by four spaces");
+    indents_.push_back(indentation_);
+    pending_.push_back(make(TokenKind::Indent, start));
+  } else {
+    while (indentation_ < indents_.back()) {
+      indents_.pop_back();
+      pending_.push_back(make(TokenKind::Dedent, start));
+    }
+    if (indentation_ != indents_.back())
+      return error(start, "dedent does not match an indentation level");
+  }
+  // The caller only uses this sentinel when no layout token is pending.
+  return make(TokenKind::Eof, start);
+}
+
 Token Lexer::next() {
-  // Skip whitespace and comments iteratively, without recursive lexer calls.
+  if (!pending_.empty())
+    return takePending();
+
+  // Comments are layout-transparent except for physical line endings.
+  // Leading spaces outside comments determine indentation.
   for (;;) {
-    while (isSpace(peek()))
-      advance();
+    if (atEnd()) {
+      if (lineHasToken_ && parenDepth_ == 0) {
+        lineHasToken_ = false;
+        return make(TokenKind::Newline, cursor_);
+      }
+      if (indents_.size() > 1) {
+        indents_.pop_back();
+        return make(TokenKind::Dedent, cursor_);
+      }
+      return make(TokenKind::Eof, cursor_);
+    }
+    if (isHorizontalSpace(peek())) {
+      const char c = advance();
+      if (lineStart_ && parenDepth_ == 0) {
+        if (c == ' ')
+          ++indentation_;
+        else
+          invalidIndent_ = true;
+      }
+      continue;
+    }
+    if (isNewline(peek())) {
+      newline();
+      if (!pending_.empty())
+        return takePending();
+      continue;
+    }
+
     const auto start = cursor_;
     if (peek() == '/' && peek(1) == '/') {
-      while (!atEnd() && peek() != '\n' && peek() != '\r')
+      while (!atEnd() && !isNewline(peek()))
         advance();
     } else if (peek() == '/' && peek(1) == '*') {
       advance();
       advance();
-      while (!atEnd() && !(peek() == '*' && peek(1) == '/'))
-        advance();
+      while (!atEnd() && !(peek() == '*' && peek(1) == '/')) {
+        if (isNewline(peek()))
+          newline();
+        else
+          advance();
+      }
       if (atEnd())
         return error(start, "unterminated block comment");
       advance();
       advance();
+      if (!pending_.empty())
+        return takePending();
     } else {
       break;
     }
   }
 
+  if (lineStart_ && parenDepth_ == 0) {
+    const auto layout = applyIndentation();
+    if (layout.kind == TokenKind::Error)
+      return layout;
+    if (!pending_.empty())
+      return takePending();
+  }
+  lineStart_ = false;
+  lineHasToken_ = true;
+
   const auto start = cursor_;
-  if (atEnd())
-    return make(TokenKind::Eof, start);
   if (isIdentifierStart(peek())) {
     do {
       advance();
@@ -158,6 +252,13 @@ Token Lexer::next() {
   const char c = advance();
   if (c < 33 || c > 126)
     return error(start, "unsupported source character");
+  if ((c == '-' && peek() == '>') ||
+      ((c == '=' || c == '!' || c == '<' || c == '>') && peek() == '='))
+    advance();
+  if (c == '(')
+    ++parenDepth_;
+  else if (c == ')' && parenDepth_ > 0)
+    --parenDepth_;
   return make(TokenKind::Symbol, start);
 }
 
