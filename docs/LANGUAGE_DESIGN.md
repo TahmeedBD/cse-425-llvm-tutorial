@@ -323,3 +323,13 @@ The compiler maps `float` to `double` and bridges `bool` through `uint32_t`.
 Zero input means false and any nonzero input means true. Boolean results use
 zero or one. Source-language calls use their declared types. A system toolchain
 links the object with a native driver. [Chapter 8 implementation notes](CHAPTER_08.md)
+
+### Chapter 9 scope decisions
+
+`--emit-obj -g -o output-file` emits a host-native object with DWARF debug
+information for the source functions, their parameters, and scoped locals.
+Debug emission uses the source file's path, line and column locations and skips
+optimization to keep variable locations available for inspection. The internal
+typed function bodies carry source names, while native callers enter through
+the Chapter 8 C interface. Link with a native driver for a source-level debug
+session. [Chapter 9 implementation notes](CHAPTER_09.md)
