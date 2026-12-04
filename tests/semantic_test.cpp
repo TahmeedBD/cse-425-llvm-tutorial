@@ -1,0 +1,108 @@
+#include "../src/parser.h"
+#include "../src/semantic.h"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+
+using namespace toy;
+
+namespace {
+
+void require(bool condition, const char *message) {
+  if (!condition) {
+    std::cerr << "FAIL: " << message << '\n';
+    std::exit(1);
+  }
+}
+
+SemanticModel analyze(const char *source) {
+  auto program = Parser(source).parse();
+  return SemanticAnalyzer().analyze(program);
+}
+
+void reject(const char *source, const char *message) {
+  try {
+    (void)analyze(source);
+  } catch (const SemanticError &error) {
+    require(std::string(error.what()).find(message) != std::string::npos,
+            "unexpected semantic diagnostic");
+    return;
+  }
+  require(false, "expected semantic error");
+}
+
+} // namespace
+
+int main() {
+  auto program = Parser(
+      "function square(x: float) -> float:\n"
+      "    return x * x\n"
+      "function positive(x: float) -> bool:\n"
+      "    return x > 0.0\n"
+      "function same(x: bool, y: bool) -> bool:\n"
+      "    return x == y\n"
+      "function first(x: float) -> float:\n"
+      "    return second(x)\n"
+      "function second(x: float) -> float:\n"
+      "    return first(x)\n"
+      "square(3.0)\n"
+      "positive(-1.0)\n"
+      "same(true, false)\n"
+      "true != false")
+                      .parse();
+  const auto model = SemanticAnalyzer().analyze(program);
+  require(model.findFunction("square") != nullptr, "function signature lookup");
+  require(model.findFunction("positive")->returnType == Type::Bool,
+          "Boolean function return type");
+  require(model.findFunction("same")->parameters.size() == 2,
+          "function parameter types");
+  require(model.findFunction("first") != nullptr &&
+              model.findFunction("second") != nullptr,
+          "mutual forward references");
+  require(model.typeOf(*std::get<ExprPtr>(program.items[5])) == Type::Float,
+          "float call result");
+  require(model.typeOf(*std::get<ExprPtr>(program.items[6])) == Type::Bool,
+          "Boolean call result");
+  require(model.typeOf(*std::get<ExprPtr>(program.items[7])) == Type::Bool,
+          "Boolean comparison result");
+
+  reject("function f() -> float:\n    return missing",
+         "unknown variable 'missing'");
+  reject("function f() -> float:\n    return missing()",
+         "unknown function 'missing'");
+  reject("function f() -> float:\n    return 1.0\n"
+         "function f() -> float:\n    return 2.0",
+         "duplicate function declaration");
+  reject("function f(x: float, x: bool) -> float:\n    return x",
+         "duplicate parameter name");
+  reject("function f(x: float) -> float:\n    return x\nf()",
+         "expects 1 arguments, found 0");
+  reject("function f(x: float) -> float:\n    return x\nf(true)",
+         "expects float, found bool");
+  reject("function f() -> float:\n    return true",
+         "return type mismatch");
+  reject("function f() -> bool:\n    return 1.0",
+         "return type mismatch");
+  reject("function f() -> float:\n    return true + false",
+         "requires two float operands");
+  reject("function f() -> float:\n    return -true",
+         "requires a float operand");
+  reject("function f() -> bool:\n    return true < false",
+         "requires two float operands");
+  reject("function f() -> bool:\n    return true == 1.0",
+         "same type");
+
+  try {
+    auto invalid = Parser("function f() -> float:\n    return 1.0\n"
+                          "function g() -> float:\n    return unknown")
+                       .parse();
+    SemanticAnalyzer().analyze(invalid);
+    require(false, "expected source-located semantic error");
+  } catch (const SemanticError &error) {
+    require(error.location.line == 4 && error.location.column == 12,
+            "semantic diagnostic source location");
+  }
+
+  std::cout << "All semantic tests passed.\n";
+}

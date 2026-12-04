@@ -1,0 +1,55 @@
+#ifndef TOY_SEMANTIC_H
+#define TOY_SEMANTIC_H
+
+#include "ast.h"
+
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace toy {
+
+struct FunctionType {
+  std::vector<Type> parameters;
+  Type returnType;
+  SourceLocation location;
+};
+
+class SemanticModel {
+public:
+  const FunctionType *findFunction(const std::string &name) const;
+  Type typeOf(const Expr &expression) const;
+
+private:
+  friend class SemanticAnalyzer;
+
+  std::unordered_map<std::string, FunctionType> functions_;
+  std::unordered_map<const Expr *, Type> expressionTypes_;
+};
+
+class SemanticError : public std::runtime_error {
+public:
+  SourceLocation location;
+
+  SemanticError(SourceLocation location, const std::string &message)
+      : std::runtime_error(message), location(location) {}
+};
+
+class SemanticAnalyzer {
+public:
+  SemanticModel analyze(const Program &program);
+
+private:
+  Type analyzeExpression(const Expr &expression);
+  void analyzeFunction(const Function &function);
+  [[noreturn]] void fail(SourceLocation location,
+                         const std::string &message) const;
+
+  SemanticModel model_;
+  std::unordered_map<std::string, Type> variables_;
+};
+
+} // namespace toy
+
+#endif
