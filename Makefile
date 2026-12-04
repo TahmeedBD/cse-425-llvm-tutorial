@@ -1,17 +1,26 @@
 CXX ?= clang++
 CXXFLAGS ?= -g -O3 -Wall -Wextra -std=c++17
+LLVM_CONFIG ?= llvm-config
 
 TARGET = toy
 FRONTEND = src/lexer.cpp src/parser.cpp src/ast.cpp
-SRC = toy.cpp $(FRONTEND)
-HEADERS = src/lexer.h src/parser.h src/ast.h
+SEMANTIC = src/semantic.cpp
+CODEGEN = src/codegen.cpp
+COMPILER = $(FRONTEND) $(SEMANTIC) $(CODEGEN)
+SRC = toy.cpp $(COMPILER)
+HEADERS = src/lexer.h src/parser.h src/ast.h src/semantic.h src/codegen.h
+LLVM_CXXFLAGS = $(shell $(LLVM_CONFIG) --cxxflags)
+LLVM_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis)
+
 LEXER_TEST = build/lexer-test
 PARSER_TEST = build/parser-test
+SEMANTIC_TEST = build/semantic-test
+CODEGEN_TEST = build/codegen-test
 
 all: $(TARGET)
 
 $(TARGET): $(SRC) $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(SRC) -o $(TARGET)
+	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions $(SRC) $(LLVM_LDFLAGS) -o $(TARGET)
 
 $(LEXER_TEST): tests/lexer_test.cpp src/lexer.cpp src/lexer.h
 	mkdir -p build
@@ -21,21 +30,30 @@ $(PARSER_TEST): tests/parser_test.cpp $(FRONTEND) $(HEADERS)
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) tests/parser_test.cpp $(FRONTEND) -o $(PARSER_TEST)
 
-test: $(LEXER_TEST) $(PARSER_TEST)
+$(SEMANTIC_TEST): tests/semantic_test.cpp $(FRONTEND) $(SEMANTIC) $(HEADERS)
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) tests/semantic_test.cpp $(FRONTEND) $(SEMANTIC) -o $(SEMANTIC_TEST)
+
+$(CODEGEN_TEST): tests/codegen_test.cpp $(COMPILER) $(HEADERS)
+	mkdir -p build
+	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions tests/codegen_test.cpp $(COMPILER) $(LLVM_LDFLAGS) -o $(CODEGEN_TEST)
+
+test: $(LEXER_TEST) $(PARSER_TEST) $(SEMANTIC_TEST) $(CODEGEN_TEST)
 	./$(LEXER_TEST)
 	./$(PARSER_TEST)
+	./$(SEMANTIC_TEST)
+	./$(CODEGEN_TEST)
 
-# Retained for subsequent chapters that require LLVM libraries.
-llvm-ch3: $(SRC) $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(shell llvm-config --cxxflags) $(SRC) $(shell llvm-config --ldflags --system-libs --libs core) -o $(TARGET)
+# Compatibility target retained from the tutorial progression.
+llvm-ch3: $(TARGET)
 
-llvm-ch4: $(SRC) $(HEADERS)
-	$(CXX) $(CXXFLAGS) $(shell llvm-config --cxxflags) $(SRC) $(shell llvm-config --ldflags --system-libs --libs core orcjit native) -o $(TARGET)
+# JIT libraries are added in Chapter 4.
+llvm-ch4: $(TARGET)
 
 format:
-	clang-format -i $(SRC) $(HEADERS) tests/lexer_test.cpp tests/parser_test.cpp
+	clang-format -i $(SRC) $(HEADERS) tests/lexer_test.cpp tests/parser_test.cpp tests/semantic_test.cpp tests/codegen_test.cpp
 
 clean:
-	rm -f $(TARGET) $(LEXER_TEST) $(PARSER_TEST) *.o *.ll *.s *.bc
+	rm -f $(TARGET) $(LEXER_TEST) $(PARSER_TEST) $(SEMANTIC_TEST) $(CODEGEN_TEST) *.o *.ll *.s *.bc
 
 .PHONY: all test llvm-ch3 llvm-ch4 format clean

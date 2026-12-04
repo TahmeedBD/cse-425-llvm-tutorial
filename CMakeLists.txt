@@ -5,31 +5,46 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+find_package(LLVM 21.1 REQUIRED CONFIG)
+message(STATUS "Found LLVM \${LLVM_PACKAGE_VERSION}")
+
 add_library(toy_lexer src/lexer.cpp)
 target_include_directories(toy_lexer PUBLIC src)
+
 add_library(toy_parser src/parser.cpp src/ast.cpp)
 target_link_libraries(toy_parser PUBLIC toy_lexer)
-add_executable(toy toy.cpp)
-target_link_libraries(toy PRIVATE toy_parser)
 
-# Enable in later chapters when LLVM IR generation is implemented.
-option(TOY_WITH_LLVM "Link LLVM libraries" OFF)
-if(TOY_WITH_LLVM)
-    find_package(LLVM REQUIRED CONFIG)
-    message(STATUS "Found LLVM ${LLVM_PACKAGE_VERSION}")
-    target_include_directories(toy PRIVATE ${LLVM_INCLUDE_DIRS})
-    separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND ${LLVM_DEFINITIONS})
-    target_compile_options(toy PRIVATE ${LLVM_DEFINITIONS_LIST})
-    llvm_map_components_to_libnames(llvm_libs core orcjit native)
-    target_link_libraries(toy PRIVATE ${llvm_libs})
-endif()
+add_library(toy_semantic src/semantic.cpp)
+target_link_libraries(toy_semantic PUBLIC toy_parser)
+
+llvm_map_components_to_libnames(LLVM_LIBS core analysis support)
+separate_arguments(LLVM_DEFINITIONS_LIST NATIVE_COMMAND "\${LLVM_DEFINITIONS}")
+
+add_library(toy_codegen src/codegen.cpp)
+target_include_directories(toy_codegen SYSTEM PUBLIC \${LLVM_INCLUDE_DIRS})
+target_compile_options(toy_codegen PRIVATE \${LLVM_DEFINITIONS_LIST})
+target_link_libraries(toy_codegen PUBLIC toy_semantic \${LLVM_LIBS})
+
+add_executable(toy toy.cpp)
+target_include_directories(toy SYSTEM PRIVATE \${LLVM_INCLUDE_DIRS})
+target_compile_options(toy PRIVATE \${LLVM_DEFINITIONS_LIST})
+target_link_libraries(toy PRIVATE toy_codegen)
 
 include(CTest)
 if(BUILD_TESTING)
     add_executable(lexer_test tests/lexer_test.cpp)
     target_link_libraries(lexer_test PRIVATE toy_lexer)
     add_test(NAME lexer COMMAND lexer_test)
+
     add_executable(parser_test tests/parser_test.cpp)
     target_link_libraries(parser_test PRIVATE toy_parser)
     add_test(NAME parser COMMAND parser_test)
+
+    add_executable(semantic_test tests/semantic_test.cpp)
+    target_link_libraries(semantic_test PRIVATE toy_semantic)
+    add_test(NAME semantic COMMAND semantic_test)
+
+    add_executable(codegen_test tests/codegen_test.cpp)
+    target_link_libraries(codegen_test PRIVATE toy_codegen)
+    add_test(NAME codegen COMMAND codegen_test)
 endif()

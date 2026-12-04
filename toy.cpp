@@ -1,4 +1,8 @@
+#include "src/codegen.h"
 #include "src/parser.h"
+#include "src/semantic.h"
+
+#include <llvm/Support/raw_ostream.h>
 
 #include <fstream>
 #include <iomanip>
@@ -9,6 +13,8 @@
 #include <utility>
 
 namespace {
+
+enum class OutputMode { LLVMIR, AST, Tokens };
 
 void diagnostic(const char *name, toy::SourceLocation loc,
                 const std::string &message) {
@@ -48,16 +54,37 @@ int dumpTokens(std::string source, const char *name) {
   return failed ? 1 : 0;
 }
 
+void usage(std::ostream &out) {
+  out << "usage: toy [--ast | --tokens] [source-file]\n"
+         "  default: generate and print LLVM IR\n"
+         "  --ast:   print the parsed abstract syntax tree\n"
+         "  --tokens: print the lexer token stream\n";
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
+  OutputMode mode = OutputMode::LLVMIR;
   int index = 1;
-  const bool tokens = index < argc && std::string(argv[index]) == "--tokens";
-  if (tokens)
-    ++index;
-  if (argc - index > 1 ||
-      (index < argc && std::string(argv[index]).rfind("--", 0) == 0)) {
-    std::cerr << "usage: toy [--tokens] [source-file]\n";
+  if (index < argc) {
+    const std::string option = argv[index];
+    if (option == "--ast") {
+      mode = OutputMode::AST;
+      ++index;
+    } else if (option == "--tokens") {
+      mode = OutputMode::Tokens;
+      ++index;
+    } else if (option == "--help") {
+      usage(std::cout);
+      return 0;
+    } else if (option.rfind("--", 0) == 0) {
+      usage(std::cerr);
+      return 2;
+    }
+  }
+
+  if (argc - index > 1) {
+    usage(std::cerr);
     return 2;
   }
 
@@ -75,14 +102,32 @@ int main(int argc, char **argv) {
   }
 
   std::string source(std::istreambuf_iterator<char>(*input), {});
-  if (tokens)
+  if (mode == OutputMode::Tokens)
     return dumpTokens(std::move(source), name);
+
   try {
     toy::Parser parser(std::move(source));
-    parser.parse().print(std::cout);
+    auto program = parser.parse();
+
+    if (mode == OutputMode::AST) {
+      program.print(std::cout);
+      return 0;
+    }
+
+    const auto semantics = toy::SemanticAnalyzer().analyze(program);
+    toy::CodeGenerator codegen(name);
+    codegen.generate(program, semantics);
+    codegen.module().print(llvm::outs(), nullptr);
   } catch (const toy::ParseError &error) {
     diagnostic(name, error.location, error.what());
     return 1;
+  } catch (const toy::SemanticError &error) {
+    diagnostic(name, error.location, error.what());
+    return 1;
+  } catch (const toy::CodegenError &error) {
+    diagnostic(name, error.location, error.what());
+    return 1;
   }
+
   return 0;
 }
