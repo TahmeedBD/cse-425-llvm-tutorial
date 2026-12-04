@@ -4,32 +4,55 @@
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
+#include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
 
-#include <sstream>
-#include <utility>
+#include <unordered_map>
 #include <vector>
 
 namespace toy {
 
-CodeGenerator::CodeGenerator(std::string moduleName)
-    : module_(std::make_unique<llvm::Module>(moduleName, context_)),
-      builder_(context_) {}
+GeneratedProgram::GeneratedProgram(const std::string &moduleName)
+    : context(std::make_unique<llvm::LLVMContext>()),
+      module(std::make_unique<llvm::Module>(moduleName, *context)) {}
 
-const llvm::Module &CodeGenerator::module() const { return *module_; }
+namespace {
 
-[[noreturn]] void CodeGenerator::fail(SourceLocation location,
-                                      const std::string &message) const {
+[[noreturn]] void fail(SourceLocation location, const std::string &message) {
   throw CodegenError(location, message);
 }
+
+class CodeGenerator {
+public:
+  CodeGenerator(GeneratedProgram &output, const SemanticModel &semantics)
+      : module_(*output.module), builder_(*output.context),
+        semantics_(semantics), expressions_(output.expressions) {}
+
+  void generate(const Program &program);
+
+private:
+  llvm::Type *llvmType(Type type);
+  llvm::Function *declareFunction(const Signature &signature);
+  void generateFunction(const Function &function);
+  void generateTopLevelExpression(const Expr &expression);
+  llvm::Value *generateExpression(const Expr &expression);
+  void verifyFunction(const llvm::Function &function,
+                      SourceLocation location) const;
+
+  llvm::Module &module_;
+  llvm::IRBuilder<> builder_;
+  const SemanticModel &semantics_;
+  std::vector<TopLevelExpression> &expressions_;
+  std::unordered_map<std::string, llvm::Value *> variables_;
+};
 
 llvm::Type *CodeGenerator::llvmType(Type type) {
   switch (type) {
   case Type::Float:
-    return llvm::Type::getDoubleTy(context_);
+    return builder_.getDoubleTy();
   case Type::Bool:
-    return llvm::Type::getInt1Ty(context_);
+    return builder_.getInt1Ty();
   }
   return nullptr;
 }
@@ -42,9 +65,8 @@ llvm::Function *CodeGenerator::declareFunction(const Signature &signature) {
 
   auto *functionType = llvm::FunctionType::get(llvmType(signature.returnType),
                                                parameterTypes, false);
-  auto *function =
-      llvm::Function::Create(functionType, llvm::Function::ExternalLinkage,
-                             signature.name, module_.get());
+  auto *function = llvm::Function::Create(
+      functionType, llvm::Function::ExternalLinkage, signature.name, module_);
 
   auto parameter = signature.parameters.begin();
   for (auto &argument : function->args()) {
@@ -64,14 +86,7 @@ void CodeGenerator::verifyFunction(const llvm::Function &function,
   }
 }
 
-void CodeGenerator::generate(const Program &program,
-                             const SemanticModel &semantics) {
-  module_ = std::make_unique<llvm::Module>(module_->getName(), context_);
-  builder_.ClearInsertionPoint();
-  semantics_ = &semantics;
-  variables_.clear();
-  expressionIndex_ = 0;
-
+void CodeGenerator::generate(const Program &program) {
   // Declare all functions before emitting bodies so forward and recursive
   // calls resolve through the module's symbol table.
   for (const auto &item : program.items) {
@@ -91,14 +106,14 @@ void CodeGenerator::generate(const Program &program,
 
   std::string diagnostic;
   llvm::raw_string_ostream output(diagnostic);
-  if (llvm::verifyModule(*module_, &output)) {
+  if (llvm::verifyModule(module_, &output)) {
     output.flush();
     fail({}, "LLVM module verification failed: " + diagnostic);
   }
 }
 
 void CodeGenerator::generateFunction(const Function &function) {
-  auto *irFunction = module_->getFunction(function.signature.name);
+  auto *irFunction = module_.getFunction(function.signature.name);
   if (irFunction == nullptr)
     fail(function.signature.location,
          "internal error: missing LLVM function declaration");
@@ -106,7 +121,8 @@ void CodeGenerator::generateFunction(const Function &function) {
     fail(function.signature.location,
          "internal error: LLVM function already has a body");
 
-  auto *entry = llvm::BasicBlock::Create(context_, "entry", irFunction);
+  auto *entry =
+      llvm::BasicBlock::Create(builder_.getContext(), "entry", irFunction);
   builder_.SetInsertPoint(entry);
   variables_.clear();
 
@@ -128,16 +144,18 @@ void CodeGenerator::generateFunction(const Function &function) {
 }
 
 void CodeGenerator::generateTopLevelExpression(const Expr &expression) {
-  const Type resultType = semantics_->typeOf(expression);
+  const Type resultType = semantics_.typeOf(expression);
   auto *functionType = llvm::FunctionType::get(llvmType(resultType), false);
-  const std::string name = "__toy_expr." + std::to_string(expressionIndex_++);
+  const std::string name = "__toy_expr." + std::to_string(expressions_.size());
   auto *function = llvm::Function::Create(
-      functionType, llvm::Function::ExternalLinkage, name, module_.get());
-  auto *entry = llvm::BasicBlock::Create(context_, "entry", function);
+      functionType, llvm::Function::ExternalLinkage, name, module_);
+  auto *entry =
+      llvm::BasicBlock::Create(builder_.getContext(), "entry", function);
   builder_.SetInsertPoint(entry);
   variables_.clear();
   builder_.CreateRet(generateExpression(expression));
   verifyFunction(*function, expression.location);
+  expressions_.push_back({name, resultType, expression.location});
 }
 
 llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
@@ -184,7 +202,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
     if (op == "/")
       return builder_.CreateFDiv(left, right, "divtmp");
 
-    const bool booleanOperands = semantics_->typeOf(*binary.left) == Type::Bool;
+    const bool booleanOperands = semantics_.typeOf(*binary.left) == Type::Bool;
     if (booleanOperands) {
       if (op == "==")
         return builder_.CreateICmpEQ(left, right, "cmptmp");
@@ -209,7 +227,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
 
   case ExprKind::Call: {
     const auto &call = static_cast<const CallExpr &>(expression);
-    auto *callee = module_->getFunction(call.callee);
+    auto *callee = module_.getFunction(call.callee);
     if (callee == nullptr)
       fail(call.location,
            "internal error: missing LLVM function '" + call.callee + "'");
@@ -223,6 +241,16 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
   }
 
   fail(expression.location, "internal error: unknown expression kind");
+}
+
+} // namespace
+
+GeneratedProgram generateIR(const std::string &moduleName,
+                            const Program &program,
+                            const SemanticModel &semantics) {
+  GeneratedProgram output(moduleName);
+  CodeGenerator(output, semantics).generate(program);
+  return output;
 }
 
 } // namespace toy

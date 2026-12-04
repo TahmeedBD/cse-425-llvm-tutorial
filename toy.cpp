@@ -1,4 +1,6 @@
 #include "src/codegen.h"
+#include "src/jit.h"
+#include "src/optimizer.h"
 #include "src/parser.h"
 #include "src/semantic.h"
 
@@ -14,7 +16,7 @@
 
 namespace {
 
-enum class OutputMode { LLVMIR, AST, Tokens };
+enum class OutputMode { LLVMIR, OptimizedIR, Run, AST, Tokens };
 
 void diagnostic(const char *name, toy::SourceLocation loc,
                 const std::string &message) {
@@ -55,8 +57,10 @@ int dumpTokens(std::string source, const char *name) {
 }
 
 void usage(std::ostream &out) {
-  out << "usage: toy [--ast | --tokens] [source-file]\n"
+  out << "usage: toy [--opt | --run | --ast | --tokens] [source-file]\n"
          "  default: generate and print LLVM IR\n"
+         "  --opt:   optimize and print LLVM IR\n"
+         "  --run:   execute top-level expressions and print their results\n"
          "  --ast:   print the parsed abstract syntax tree\n"
          "  --tokens: print the lexer token stream\n";
 }
@@ -74,6 +78,12 @@ int main(int argc, char **argv) {
     } else if (option == "--tokens") {
       mode = OutputMode::Tokens;
       ++index;
+    } else if (option == "--opt") {
+      mode = OutputMode::OptimizedIR;
+      ++index;
+    } else if (option == "--run") {
+      mode = OutputMode::Run;
+      ++index;
     } else if (option == "--help") {
       usage(std::cout);
       return 0;
@@ -83,7 +93,8 @@ int main(int argc, char **argv) {
     }
   }
 
-  if (argc - index > 1) {
+  if (argc - index > 1 ||
+      (index < argc && std::string(argv[index]).rfind("--", 0) == 0)) {
     usage(std::cerr);
     return 2;
   }
@@ -115,9 +126,14 @@ int main(int argc, char **argv) {
     }
 
     const auto semantics = toy::SemanticAnalyzer().analyze(program);
-    toy::CodeGenerator codegen(name);
-    codegen.generate(program, semantics);
-    codegen.module().print(llvm::outs(), nullptr);
+    auto generated = toy::generateIR(name, program, semantics);
+    if (mode == OutputMode::Run) {
+      toy::runProgram(std::move(generated), std::cout);
+    } else {
+      if (mode == OutputMode::OptimizedIR)
+        toy::optimizeIR(*generated.module);
+      generated.module->print(llvm::outs(), nullptr);
+    }
   } catch (const toy::ParseError &error) {
     diagnostic(name, error.location, error.what());
     return 1;

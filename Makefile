@@ -7,11 +7,14 @@ FRONTEND = src/lexer.cpp src/parser.cpp src/ast.cpp
 SEMANTIC = src/semantic.cpp
 CODEGEN = src/codegen.cpp
 COMPILER = $(FRONTEND) $(SEMANTIC) $(CODEGEN)
-SRC = toy.cpp $(COMPILER)
+BACKEND = src/optimizer.cpp src/jit.cpp
+SRC = toy.cpp $(COMPILER) $(BACKEND)
 HEADERS = src/lexer.h src/parser.h src/ast.h src/semantic.h src/codegen.h
+BACKEND_HEADERS = src/optimizer.h src/jit.h
 # Treat third-party LLVM headers as system headers; retain warnings for our code.
 LLVM_CXXFLAGS = $(patsubst -I%,-isystem %,$(shell $(LLVM_CONFIG) --cxxflags))
 LLVM_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis)
+LLVM_BACKEND_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis passes instcombine scalaropts orcjit native)
 
 LEXER_TEST = build/lexer-test
 PARSER_TEST = build/parser-test
@@ -27,8 +30,8 @@ check-llvm:
 	  *) echo "error: LLVM 21.1 required, found $$version" >&2; exit 1;; \
 	esac
 
-$(TARGET): $(SRC) $(HEADERS) | check-llvm
-	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions $(SRC) $(LLVM_LDFLAGS) -o $(TARGET)
+$(TARGET): $(SRC) $(HEADERS) $(BACKEND_HEADERS) | check-llvm
+	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions $(SRC) $(LLVM_BACKEND_LDFLAGS) -o $(TARGET)
 
 $(LEXER_TEST): tests/lexer_test.cpp src/lexer.cpp src/lexer.h
 	mkdir -p build
@@ -46,20 +49,20 @@ $(CODEGEN_TEST): tests/codegen_test.cpp $(COMPILER) $(HEADERS) | check-llvm
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions tests/codegen_test.cpp $(COMPILER) $(LLVM_LDFLAGS) -o $(CODEGEN_TEST)
 
-test: $(LEXER_TEST) $(PARSER_TEST) $(SEMANTIC_TEST) $(CODEGEN_TEST)
+test: $(TARGET) $(LEXER_TEST) $(PARSER_TEST) $(SEMANTIC_TEST) $(CODEGEN_TEST)
 	./$(LEXER_TEST)
 	./$(PARSER_TEST)
 	./$(SEMANTIC_TEST)
 	./$(CODEGEN_TEST)
+	sh tests/cli_test.sh ./$(TARGET)
 
 # Compatibility target retained from the tutorial progression.
 llvm-ch3: $(TARGET)
 
-# JIT libraries are added in Chapter 4.
 llvm-ch4: $(TARGET)
 
 format:
-	clang-format -i $(SRC) $(HEADERS) tests/lexer_test.cpp tests/parser_test.cpp tests/semantic_test.cpp tests/codegen_test.cpp
+	clang-format -i $(SRC) $(HEADERS) $(BACKEND_HEADERS) tests/lexer_test.cpp tests/parser_test.cpp tests/semantic_test.cpp tests/codegen_test.cpp
 
 clean:
 	rm -f $(TARGET) $(LEXER_TEST) $(PARSER_TEST) $(SEMANTIC_TEST) $(CODEGEN_TEST) *.o *.ll *.s *.bc

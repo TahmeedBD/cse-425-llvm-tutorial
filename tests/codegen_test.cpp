@@ -23,13 +23,12 @@ void require(bool condition, const char *message) {
 std::string generate(const char *source) {
   auto program = Parser(source).parse();
   const auto semantics = SemanticAnalyzer().analyze(program);
-  CodeGenerator codegen("codegen-test");
-  codegen.generate(program, semantics);
-  require(!llvm::verifyModule(codegen.module(), &llvm::errs()),
+  const auto generated = generateIR("codegen-test", program, semantics);
+  require(!llvm::verifyModule(*generated.module, &llvm::errs()),
           "generated module passes independent verification");
   std::string ir;
   llvm::raw_string_ostream output(ir);
-  codegen.module().print(output, nullptr);
+  generated.module->print(output, nullptr);
   output.flush();
   return ir;
 }
