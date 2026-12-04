@@ -82,6 +82,14 @@ int main() {
   expectError("/* unfinished");
   expectError("\x01");
 
+  Lexer booleans("float bool true false");
+  expect(booleans, TokenKind::Float, "float");
+  expect(booleans, TokenKind::Bool, "bool");
+  expect(booleans, TokenKind::True, "true");
+  expect(booleans, TokenKind::False, "false");
+  expect(booleans, TokenKind::Newline, "");
+  expect(booleans, TokenKind::Eof, "");
+
   Lexer dot("point.x 1.foo . -2");
   expect(dot, TokenKind::Identifier, "point");
   expect(dot, TokenKind::Symbol, ".");

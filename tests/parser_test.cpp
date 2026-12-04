@@ -112,6 +112,22 @@ int main() {
                 ops[i],
             "comparison operator");
 
+  auto boolProgram = Parser("function same(x: bool) -> bool:\n"
+                            "    return x == true\nfalse != true")
+                         .parse();
+  const auto &same = std::get<Function>(boolProgram.items[0]);
+  require(same.signature.parameters[0].type == Type::Bool &&
+              same.signature.returnType == Type::Bool,
+          "Boolean function signature");
+  const auto *sameReturn =
+      dynamic_cast<const ReturnStmt *>(same.body.statements[0].get());
+  require(sameReturn != nullptr &&
+              as<BinaryExpr>(sameReturn->value).op == "==",
+          "Boolean comparison expression");
+  require(!as<BooleanExpr>(as<BinaryExpr>(
+               std::get<ExprPtr>(boolProgram.items[1])).left).value,
+          "Boolean literal false");
+
   auto args = Parser("function add(x: float, y: float) -> float:\n"
                      "    return x + y\nadd(1, -2)")
                   .parse();

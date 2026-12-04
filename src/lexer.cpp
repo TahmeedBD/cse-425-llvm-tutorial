@@ -31,6 +31,14 @@ const char *tokenName(TokenKind kind) {
     return "FUNCTION";
   case TokenKind::Return:
     return "RETURN";
+  case TokenKind::Float:
+    return "FLOAT";
+  case TokenKind::Bool:
+    return "BOOL";
+  case TokenKind::True:
+    return "TRUE";
+  case TokenKind::False:
+    return "FALSE";
   case TokenKind::Identifier:
     return "IDENTIFIER";
   case TokenKind::Number:
@@ -244,6 +252,14 @@ Token Lexer::next() {
       token.kind = TokenKind::Function;
     else if (token.lexeme == "return")
       token.kind = TokenKind::Return;
+    else if (token.lexeme == "float")
+      token.kind = TokenKind::Float;
+    else if (token.lexeme == "bool")
+      token.kind = TokenKind::Bool;
+    else if (token.lexeme == "true")
+      token.kind = TokenKind::True;
+    else if (token.lexeme == "false")
+      token.kind = TokenKind::False;
     return token;
   }
   if (isDigit(peek()) || (peek() == '.' && isDigit(peek(1))))

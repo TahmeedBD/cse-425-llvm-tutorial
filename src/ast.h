@@ -12,11 +12,16 @@
 
 namespace toy {
 
-enum class Type { Float };
+enum class Type { Float, Bool };
+
+enum class ExprKind { Number, Boolean, Variable, Unary, Binary, Call };
+enum class StatementKind { Return };
 
 struct Expr {
+  ExprKind kind;
   SourceLocation location;
-  explicit Expr(SourceLocation location) : location(location) {}
+  Expr(ExprKind kind, SourceLocation location)
+      : kind(kind), location(location) {}
   virtual ~Expr() = default;
   virtual void print(std::ostream &out, unsigned depth) const = 0;
 };
@@ -28,8 +33,16 @@ struct NumberExpr final : Expr {
   double value;
 
   explicit NumberExpr(Token token)
-      : Expr(token.location), spelling(std::move(token.lexeme)),
+      : Expr(ExprKind::Number, token.location), spelling(std::move(token.lexeme)),
         value(token.number) {}
+  void print(std::ostream &out, unsigned depth) const override;
+};
+
+struct BooleanExpr final : Expr {
+  bool value;
+
+  BooleanExpr(Token token, bool value)
+      : Expr(ExprKind::Boolean, token.location), value(value) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 
@@ -37,7 +50,7 @@ struct VariableExpr final : Expr {
   std::string name;
 
   explicit VariableExpr(Token token)
-      : Expr(token.location), name(std::move(token.lexeme)) {}
+      : Expr(ExprKind::Variable, token.location), name(std::move(token.lexeme)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 
@@ -46,7 +59,7 @@ struct UnaryExpr final : Expr {
   ExprPtr operand;
 
   UnaryExpr(Token token, ExprPtr operand)
-      : Expr(token.location), op(std::move(token.lexeme)),
+      : Expr(ExprKind::Unary, token.location), op(std::move(token.lexeme)),
         operand(std::move(operand)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
@@ -57,7 +70,7 @@ struct BinaryExpr final : Expr {
   ExprPtr right;
 
   BinaryExpr(Token token, ExprPtr left, ExprPtr right)
-      : Expr(token.location), op(std::move(token.lexeme)),
+      : Expr(ExprKind::Binary, token.location), op(std::move(token.lexeme)),
         left(std::move(left)), right(std::move(right)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
@@ -67,14 +80,16 @@ struct CallExpr final : Expr {
   std::vector<ExprPtr> arguments;
 
   CallExpr(Token token, std::vector<ExprPtr> arguments)
-      : Expr(token.location), callee(std::move(token.lexeme)),
+      : Expr(ExprKind::Call, token.location), callee(std::move(token.lexeme)),
         arguments(std::move(arguments)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 
 struct Statement {
+  StatementKind kind;
   SourceLocation location;
-  explicit Statement(SourceLocation location) : location(location) {}
+  Statement(StatementKind kind, SourceLocation location)
+      : kind(kind), location(location) {}
   virtual ~Statement() = default;
   virtual void print(std::ostream &out, unsigned depth) const = 0;
 };
@@ -83,7 +98,7 @@ struct ReturnStmt final : Statement {
   ExprPtr value;
 
   ReturnStmt(SourceLocation location, ExprPtr value)
-      : Statement(location), value(std::move(value)) {}
+      : Statement(StatementKind::Return, location), value(std::move(value)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 

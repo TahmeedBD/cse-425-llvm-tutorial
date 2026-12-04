@@ -11,6 +11,8 @@ const char *typeName(Type type) {
   switch (type) {
   case Type::Float:
     return "float";
+  case Type::Bool:
+    return "bool";
   }
   return "unknown";
 }
@@ -19,6 +21,10 @@ const char *typeName(Type type) {
 
 void NumberExpr::print(std::ostream &out, unsigned depth) const {
   indent(out, depth) << "Number " << spelling << '\n';
+}
+
+void BooleanExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Boolean " << (value ? "true" : "false") << '\n';
 }
 
 void VariableExpr::print(std::ostream &out, unsigned depth) const {

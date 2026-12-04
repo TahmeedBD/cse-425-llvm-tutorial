@@ -106,10 +106,15 @@ Parameter Parser::parseParameter() {
 }
 
 Type Parser::parseType() {
-  if (current_.kind != TokenKind::Identifier || current_.lexeme != "float")
-    fail("expected supported type 'float'");
-  consume();
-  return Type::Float;
+  if (current_.kind == TokenKind::Float) {
+    consume();
+    return Type::Float;
+  }
+  if (current_.kind == TokenKind::Bool) {
+    consume();
+    return Type::Bool;
+  }
+  fail("expected supported type 'float' or 'bool'");
 }
 
 Block Parser::parseBlock() {
@@ -155,6 +160,10 @@ ExprPtr Parser::parseUnary() {
 ExprPtr Parser::parsePrimary() {
   if (current_.kind == TokenKind::Number)
     return std::make_unique<NumberExpr>(consume());
+  if (current_.kind == TokenKind::True)
+    return std::make_unique<BooleanExpr>(consume(), true);
+  if (current_.kind == TokenKind::False)
+    return std::make_unique<BooleanExpr>(consume(), false);
   if (current_.kind == TokenKind::Identifier)
     return parseIdentifier();
   if (isSymbol("(")) {
