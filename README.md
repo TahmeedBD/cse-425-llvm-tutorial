@@ -1,10 +1,10 @@
 # LLVM Kaleidoscope Tutorial
 
-This project develops a reusable language implementation alongside the LLVM Kaleidoscope tutorial. [LLVM tutorial](https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html) · [Language design](docs/LANGUAGE_DESIGN.md)
+This project develops a reusable language implementation alongside the LLVM 21.1 Kaleidoscope tutorial. [LLVM tutorial](https://releases.llvm.org/21.1.0/docs/tutorial/MyFirstLanguageFrontend/index.html) · [Language design](docs/LANGUAGE_DESIGN.md)
 
-Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md), [Chapter 5](docs/CHAPTER_05.md), [Chapter 6](docs/CHAPTER_06.md), [Chapter 7](docs/CHAPTER_07.md), [Chapter 8](docs/CHAPTER_08.md) and [Chapter 9](docs/CHAPTER_09.md).
+Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md), [Chapter 5](docs/CHAPTER_05.md), [Chapter 6](docs/CHAPTER_06.md), [Chapter 7](docs/CHAPTER_07.md), [Chapter 8](docs/CHAPTER_08.md), [Chapter 9](docs/CHAPTER_09.md) and [Chapter 10](docs/CHAPTER_10.md).
 
-## Current milestone — Chapter 9 source-level debugging
+## Completed tutorial milestone
 
 The compiler parses source, checks names and types, and emits verified LLVM IR.
 It supports typed float and bool functions, explicit returns, arithmetic,
