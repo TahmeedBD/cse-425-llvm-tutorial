@@ -56,11 +56,10 @@ void Block::print(std::ostream &out, unsigned depth) const {
 void Function::print(std::ostream &out, unsigned depth) const {
   indent(out, depth) << "Function " << signature.name << '\n';
   for (const auto &parameter : signature.parameters)
-    indent(out, depth + 1)
-        << "Parameter " << parameter.name << ": " << typeName(parameter.type)
-        << '\n';
-  indent(out, depth + 1)
-      << "Return type: " << typeName(signature.returnType) << '\n';
+    indent(out, depth + 1) << "Parameter " << parameter.name << ": "
+                           << typeName(parameter.type) << '\n';
+  indent(out, depth + 1) << "Return type: " << typeName(signature.returnType)
+                         << '\n';
   body.print(out, depth + 1);
 }
 

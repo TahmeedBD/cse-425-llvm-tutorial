@@ -49,11 +49,9 @@ int main() {
   require(product.op == "*" && as<VariableExpr>(product.left).name == "b",
           "multiplication precedence");
   const auto &negation = as<UnaryExpr>(product.right);
-  require(negation.op == "-" &&
-              as<VariableExpr>(negation.operand).name == "c",
+  require(negation.op == "-" && as<VariableExpr>(negation.operand).name == "c",
           "unary precedence");
-  const auto &division =
-      as<BinaryExpr>(std::get<ExprPtr>(precedence.items[1]));
+  const auto &division = as<BinaryExpr>(std::get<ExprPtr>(precedence.items[1]));
   require(division.op == "/" && as<BinaryExpr>(division.left).op == "/",
           "left associativity");
   const auto &group = as<BinaryExpr>(std::get<ExprPtr>(precedence.items[2]));
@@ -87,7 +85,8 @@ int main() {
   require(as<BinaryExpr>(ret->value).op == "*", "return expression");
   const auto &f = std::get<Function>(program.items[1]);
   require(f.signature.parameters.empty(), "empty parameter list");
-  const auto *fret = dynamic_cast<const ReturnStmt *>(f.body.statements[0].get());
+  const auto *fret =
+      dynamic_cast<const ReturnStmt *>(f.body.statements[0].get());
   require(fret != nullptr, "return statement");
   const auto &addition = as<BinaryExpr>(fret->value);
   const auto &call = as<CallExpr>(addition.left);
@@ -95,7 +94,8 @@ int main() {
               as<NumberExpr>(call.arguments[0]).spelling == "2.5e-3" &&
               as<NumberExpr>(call.arguments[0]).value == 0.0025,
           "call and literal spelling");
-  require(as<CallExpr>(addition.right).arguments.empty(), "empty argument list");
+  require(as<CallExpr>(addition.right).arguments.empty(),
+          "empty argument list");
   require(as<CallExpr>(std::get<ExprPtr>(program.items[2])).callee == "f",
           "standalone call");
 
@@ -108,7 +108,8 @@ int main() {
           "comparison precedence");
   const char *ops[] = {"<", "<=", ">", ">=", "==", "!="};
   for (std::size_t i = 0; i < 6; ++i)
-    require(as<BinaryExpr>(std::get<ExprPtr>(comparisons.items[i])).op == ops[i],
+    require(as<BinaryExpr>(std::get<ExprPtr>(comparisons.items[i])).op ==
+                ops[i],
             "comparison operator");
 
   auto args = Parser("function add(x: float, y: float) -> float:\n"

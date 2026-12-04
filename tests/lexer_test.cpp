@@ -143,8 +143,7 @@ int main() {
   expect(nested, TokenKind::Dedent, "");
   expect(nested, TokenKind::Eof, "");
 
-  for (const char *source : {"  x", "\tx", "        x",
-                             "a\n    b\n  c"}) {
+  for (const char *source : {"  x", "\tx", "        x", "a\n    b\n  c"}) {
     Lexer bad(source);
     auto token = bad.next();
     while (token.kind != TokenKind::Error && token.kind != TokenKind::Eof)
