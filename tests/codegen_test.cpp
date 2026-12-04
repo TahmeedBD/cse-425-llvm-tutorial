@@ -25,6 +25,8 @@ std::string generate(const char *source) {
   const auto semantics = SemanticAnalyzer().analyze(program);
   CodeGenerator codegen("codegen-test");
   codegen.generate(program, semantics);
+  require(!llvm::verifyModule(codegen.module(), &llvm::errs()),
+          "generated module passes independent verification");
   std::string ir;
   llvm::raw_string_ostream output(ir);
   codegen.module().print(output, nullptr);
@@ -75,6 +77,55 @@ int main() {
           "Boolean top-level expression");
   require(ir.find("ret i1") != std::string::npos,
           "Boolean return instruction");
+
+  // Nonconstant operands prevent IRBuilder's constant folder from hiding
+  // the instruction kinds and comparison predicates under test.
+  const auto operators = generate(
+      "function arithmetic(x: float, y: float) -> float:\n"
+      "    return -(x + y) * (x - y) / y\n"
+      "function lt(x: float, y: float) -> bool:\n"
+      "    return x < y\n"
+      "function le(x: float, y: float) -> bool:\n"
+      "    return x <= y\n"
+      "function gt(x: float, y: float) -> bool:\n"
+      "    return x > y\n"
+      "function ge(x: float, y: float) -> bool:\n"
+      "    return x >= y\n"
+      "function eq(x: float, y: float) -> bool:\n"
+      "    return x == y\n"
+      "function ne(x: float, y: float) -> bool:\n"
+      "    return x != y\n"
+      "function boolNe(x: bool, y: bool) -> bool:\n"
+      "    return x != y\n"
+      "function recurse(x: float) -> float:\n"
+      "    return recurse(x)\n");
+  for (const char *instruction : {"fadd double", "fsub double", "fmul double",
+                                  "fdiv double", "fneg double", "fcmp olt",
+                                  "fcmp ole", "fcmp ogt", "fcmp oge",
+                                  "fcmp oeq", "fcmp une", "icmp ne i1",
+                                  "call double @recurse"})
+    require(operators.find(instruction) != std::string::npos, instruction);
+
+  // The default IRBuilder folds these constant expressions. NaN is unequal
+  // to itself and all ordered comparisons with NaN must be false.
+  require(generate("(0.0 / 0.0) == (0.0 / 0.0)")
+                  .find("ret i1 false") != std::string::npos,
+          "NaN equality");
+  require(generate("(0.0 / 0.0) != (0.0 / 0.0)")
+                  .find("ret i1 true") != std::string::npos,
+          "NaN inequality");
+  require(generate("(0.0 / 0.0) < 1.0").find("ret i1 false") !=
+              std::string::npos,
+          "ordered NaN comparison");
+  require(generate("true == true").find("ret i1 true") != std::string::npos,
+          "Boolean constant equality");
+  require(generate("false").find("ret i1 false") != std::string::npos,
+          "Boolean constant false");
+  require(generate("later(1)\n"
+                   "function later(x: float) -> float:\n"
+                   "    return x")
+                  .find("call double @later") != std::string::npos,
+          "top-level call before function definition");
 
   std::cout << "All code generation tests passed.\n";
 }

@@ -20,7 +20,14 @@ CODEGEN_TEST = build/codegen-test
 
 all: $(TARGET)
 
-$(TARGET): $(SRC) $(HEADERS)
+# Only LLVM-dependent targets require the selected LLVM toolchain.
+check-llvm:
+	@version="$($(LLVM_CONFIG) --version)" || exit 1; \
+	case "$version" in 21.1|21.1.*) ;; \
+	  *) echo "error: LLVM 21.1 required, found $version" >&2; exit 1;; \
+	esac
+
+$(TARGET): $(SRC) $(HEADERS) | check-llvm
 	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions $(SRC) $(LLVM_LDFLAGS) -o $(TARGET)
 
 $(LEXER_TEST): tests/lexer_test.cpp src/lexer.cpp src/lexer.h
@@ -35,7 +42,7 @@ $(SEMANTIC_TEST): tests/semantic_test.cpp $(FRONTEND) $(SEMANTIC) $(HEADERS)
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) tests/semantic_test.cpp $(FRONTEND) $(SEMANTIC) -o $(SEMANTIC_TEST)
 
-$(CODEGEN_TEST): tests/codegen_test.cpp $(COMPILER) $(HEADERS)
+$(CODEGEN_TEST): tests/codegen_test.cpp $(COMPILER) $(HEADERS) | check-llvm
 	mkdir -p build
 	$(CXX) $(CXXFLAGS) $(LLVM_CXXFLAGS) -fexceptions tests/codegen_test.cpp $(COMPILER) $(LLVM_LDFLAGS) -o $(CODEGEN_TEST)
 
@@ -57,4 +64,4 @@ format:
 clean:
 	rm -f $(TARGET) $(LEXER_TEST) $(PARSER_TEST) $(SEMANTIC_TEST) $(CODEGEN_TEST) *.o *.ll *.s *.bc
 
-.PHONY: all test llvm-ch3 llvm-ch4 format clean
+.PHONY: all test check-llvm llvm-ch3 llvm-ch4 format clean

@@ -16,14 +16,14 @@ void require(bool condition, const char *message) {
   }
 }
 
-SemanticModel analyze(const char *source) {
+void analyze(const char *source) {
   auto program = Parser(source).parse();
-  return SemanticAnalyzer().analyze(program);
+  (void)SemanticAnalyzer().analyze(program);
 }
 
 void reject(const char *source, const char *message) {
   try {
-    (void)analyze(source);
+    analyze(source);
   } catch (const SemanticError &error) {
     require(std::string(error.what()).find(message) != std::string::npos,
             "unexpected semantic diagnostic");
@@ -66,6 +66,21 @@ int main() {
           "Boolean call result");
   require(model.typeOf(*std::get<ExprPtr>(program.items[7])) == Type::Bool,
           "Boolean comparison result");
+
+  require(model.typeOf(*std::get<ExprPtr>(program.items[8])) == Type::Bool,
+          "Boolean inequality result");
+  require(model.findFunction("unknown") == nullptr, "unknown signature");
+  analyze("f(1)\nfunction f(x: float) -> float:\n    return x");
+  analyze("function f(x: float) -> float:\n    return f(x)");
+  reject("function f(x: float) -> float:\n    return x\n"
+         "function g() -> float:\n    return x",
+         "unknown variable 'x'");
+  reject("function f(x: float) -> float:\n    return x\nx",
+         "unknown variable 'x'");
+  reject("function f(x: float) -> float:\n    return x\nf(1, 2)",
+         "expects 1 arguments, found 2");
+  reject("function f(x: bool) -> bool:\n    return x\nf(1)",
+         "expects bool, found float");
 
   reject("function f() -> float:\n    return missing",
          "unknown variable 'missing'");
