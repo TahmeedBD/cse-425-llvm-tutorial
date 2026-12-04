@@ -45,6 +45,12 @@ const char *tokenName(TokenKind kind) {
     return "TRUE";
   case TokenKind::False:
     return "FALSE";
+  case TokenKind::Not:
+    return "NOT";
+  case TokenKind::And:
+    return "AND";
+  case TokenKind::Or:
+    return "OR";
   case TokenKind::Identifier:
     return "IDENTIFIER";
   case TokenKind::Number:
@@ -272,6 +278,12 @@ Token Lexer::next() {
       token.kind = TokenKind::True;
     else if (token.lexeme == "false")
       token.kind = TokenKind::False;
+    else if (token.lexeme == "not")
+      token.kind = TokenKind::Not;
+    else if (token.lexeme == "and")
+      token.kind = TokenKind::And;
+    else if (token.lexeme == "or")
+      token.kind = TokenKind::Or;
     return token;
   }
   if (isDigit(peek()) || (peek() == '.' && isDigit(peek(1))))

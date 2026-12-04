@@ -40,6 +40,7 @@ private:
   void generateTopLevelExpression(const Expr &expression);
   llvm::Value *generateExpression(const Expr &expression);
   llvm::Value *generateIf(const IfExpr &conditional);
+  llvm::Value *generateLogical(const BinaryExpr &binary);
   void verifyFunction(const llvm::Function &function,
                       SourceLocation location) const;
 
@@ -219,6 +220,32 @@ llvm::Value *CodeGenerator::generateIf(const IfExpr &conditional) {
   return result;
 }
 
+llvm::Value *CodeGenerator::generateLogical(const BinaryExpr &binary) {
+  auto *left = generateExpression(*binary.left);
+  auto *leftEnd = builder_.GetInsertBlock();
+  auto *function = leftEnd->getParent();
+  auto &context = builder_.getContext();
+  auto *rightBlock = llvm::BasicBlock::Create(context, "logic.rhs", function);
+  auto *merge = llvm::BasicBlock::Create(context, "logic.merge", function);
+
+  const bool isOr = binary.op == "or";
+  if (isOr)
+    builder_.CreateCondBr(left, merge, rightBlock);
+  else
+    builder_.CreateCondBr(left, rightBlock, merge);
+
+  builder_.SetInsertPoint(rightBlock);
+  auto *right = generateExpression(*binary.right);
+  auto *rightEnd = builder_.GetInsertBlock();
+  builder_.CreateBr(merge);
+
+  builder_.SetInsertPoint(merge);
+  auto *result = builder_.CreatePHI(builder_.getInt1Ty(), 2, "logic.value");
+  result->addIncoming(builder_.getInt1(isOr), leftEnd);
+  result->addIncoming(right, rightEnd);
+  return result;
+}
+
 void CodeGenerator::generateTopLevelExpression(const Expr &expression) {
   const Type resultType = semantics_.typeOf(expression);
   auto *functionType = llvm::FunctionType::get(llvmType(resultType), false);
@@ -260,14 +287,18 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
     auto *operand = generateExpression(*unary.operand);
     if (unary.op == "-")
       return builder_.CreateFNeg(operand, "negtmp");
+    if (unary.op == "not")
+      return builder_.CreateNot(operand, "nottmp");
     fail(unary.location, "unsupported unary operator '" + unary.op + "'");
   }
 
   case ExprKind::Binary: {
     const auto &binary = static_cast<const BinaryExpr &>(expression);
+    const auto &op = binary.op;
+    if (op == "and" || op == "or")
+      return generateLogical(binary);
     auto *left = generateExpression(*binary.left);
     auto *right = generateExpression(*binary.right);
-    const auto &op = binary.op;
 
     if (op == "+")
       return builder_.CreateFAdd(left, right, "addtmp");

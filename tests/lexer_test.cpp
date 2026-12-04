@@ -99,6 +99,15 @@ int main() {
   expect(control, TokenKind::Newline, "");
   expect(control, TokenKind::Eof, "");
 
+  Lexer logical("not and or notice android order");
+  expect(logical, TokenKind::Not, "not");
+  expect(logical, TokenKind::And, "and");
+  expect(logical, TokenKind::Or, "or");
+  for (const char *name : {"notice", "android", "order"})
+    expect(logical, TokenKind::Identifier, name);
+  expect(logical, TokenKind::Newline, "");
+  expect(logical, TokenKind::Eof, "");
+
   Lexer dot("point.x 1.foo . -2");
   expect(dot, TokenKind::Identifier, "point");
   expect(dot, TokenKind::Symbol, ".");

@@ -184,6 +184,36 @@ else:
               .value == 2.0,
       "top-level conditional at EOF");
 
+  auto logic = Parser("false or true and not 1 + 2 < 4\n"
+                      "true and false and true\n"
+                      "not not false\n"
+                      "false == (not true)\n"
+                      "1 < 2 and 3 < 4")
+                   .parse();
+  const auto &disjunction = as<BinaryExpr>(std::get<ExprPtr>(logic.items[0]));
+  const auto &conjunction = as<BinaryExpr>(disjunction.right);
+  const auto &logicalNot = as<UnaryExpr>(conjunction.right);
+  const auto &negatedComparison = as<BinaryExpr>(logicalNot.operand);
+  require(disjunction.op == "or" && conjunction.op == "and" &&
+              logicalNot.op == "not" && negatedComparison.op == "<" &&
+              as<BinaryExpr>(negatedComparison.left).op == "+",
+          "arithmetic, comparison and Boolean precedence");
+  const auto &chain = as<BinaryExpr>(std::get<ExprPtr>(logic.items[1]));
+  require(chain.op == "and" && as<BinaryExpr>(chain.left).op == "and",
+          "logical left associativity");
+  const auto &nestedNot = as<UnaryExpr>(std::get<ExprPtr>(logic.items[2]));
+  require(nestedNot.op == "not" && as<UnaryExpr>(nestedNot.operand).op == "not",
+          "repeated negation");
+  const auto &equality = as<BinaryExpr>(std::get<ExprPtr>(logic.items[3]));
+  require(equality.op == "==" && as<UnaryExpr>(equality.right).op == "not",
+          "parentheses allow negation inside a comparison");
+  const auto &separateComparisons =
+      as<BinaryExpr>(std::get<ExprPtr>(logic.items[4]));
+  require(separateComparisons.op == "and" &&
+              as<BinaryExpr>(separateComparisons.left).op == "<" &&
+              as<BinaryExpr>(separateComparisons.right).op == "<",
+          "logical operators separate comparisons");
+
   std::ostringstream output;
   Parser("1+2").parse().print(output);
   require(output.str() ==
@@ -192,6 +222,11 @@ else:
 
   reject("1 < 2 < 3", "cannot be chained");
   reject("1 == 2 != 3", "cannot be chained");
+  reject("not 1 < 2 < 3", "cannot be chained");
+  reject("true == not false", "expected expression");
+  reject("not", "expected expression");
+  reject("true and", "expected expression");
+  reject("false or or true", "expected expression");
   reject("f(1,)", "expected expression");
   reject("f(1 2)", "expected ')'");
   reject("(1 + 2", "expected ')'");

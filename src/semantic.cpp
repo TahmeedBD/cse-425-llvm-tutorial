@@ -146,6 +146,12 @@ Type SemanticAnalyzer::analyzeExpression(const Expr &expression) {
   case ExprKind::Unary: {
     const auto &unary = static_cast<const UnaryExpr &>(expression);
     const Type operand = analyzeExpression(*unary.operand);
+    if (unary.op == "not") {
+      if (operand != Type::Bool)
+        fail(unary.location, "operator 'not' requires a bool operand");
+      result = Type::Bool;
+      break;
+    }
     if (unary.op != "-" || operand != Type::Float)
       fail(unary.location, "unary '-' requires a float operand");
     result = Type::Float;
@@ -158,7 +164,12 @@ Type SemanticAnalyzer::analyzeExpression(const Expr &expression) {
     const Type right = analyzeExpression(*binary.right);
     const auto &op = binary.op;
 
-    if (op == "+" || op == "-" || op == "*" || op == "/") {
+    if (op == "and" || op == "or") {
+      if (left != Type::Bool || right != Type::Bool)
+        fail(binary.location,
+             "operator '" + op + "' requires two bool operands");
+      result = Type::Bool;
+    } else if (op == "+" || op == "-" || op == "*" || op == "/") {
       if (left != Type::Float || right != Type::Float)
         fail(binary.location,
              "operator '" + op + "' requires two float operands");

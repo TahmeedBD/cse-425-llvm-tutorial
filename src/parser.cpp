@@ -3,7 +3,16 @@
 namespace toy {
 namespace {
 
+constexpr int OrPrecedence = 2;
+constexpr int AndPrecedence = 4;
+constexpr int NotPrecedence = 6;
+constexpr int ComparisonPrecedence = 10;
+
 int precedence(const Token &token) {
+  if (token.kind == TokenKind::Or)
+    return OrPrecedence;
+  if (token.kind == TokenKind::And)
+    return AndPrecedence;
   if (token.kind != TokenKind::Symbol)
     return -1;
   const auto &op = token.lexeme;
@@ -13,7 +22,7 @@ int precedence(const Token &token) {
     return 20;
   if (op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" ||
       op == ">=")
-    return 10;
+    return ComparisonPrecedence;
   return -1;
 }
 
@@ -190,16 +199,25 @@ ExprPtr Parser::parseBranch() {
 }
 
 // Precedence climbing: the right operand accepts only tighter operators,
-// which makes equal-precedence arithmetic operators left-associative.
+// which makes arithmetic and logical binary operators left-associative.
 ExprPtr Parser::parseExpression(int minPrecedence) {
-  auto left = parseUnary();
+  ExprPtr left;
+  if (minPrecedence <= NotPrecedence && current_.kind == TokenKind::Not) {
+    auto op = consume();
+    left = std::make_unique<UnaryExpr>(std::move(op),
+                                       parseExpression(NotPrecedence));
+  } else {
+    left = parseUnary();
+  }
+
   bool compared = false;
   while (precedence(current_) >= minPrecedence) {
     const int priority = precedence(current_);
-    if (priority == 10 && compared)
-      fail("comparison operators cannot be chained; use parentheses");
-    if (priority == 10)
+    if (priority == ComparisonPrecedence) {
+      if (compared)
+        fail("comparison operators cannot be chained; use parentheses");
       compared = true;
+    }
     auto op = consume();
     auto right = parseExpression(priority + 1);
     left = std::make_unique<BinaryExpr>(std::move(op), std::move(left),

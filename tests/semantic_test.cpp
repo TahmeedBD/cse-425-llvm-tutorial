@@ -104,6 +104,15 @@ int main() {
          "requires two float operands");
   reject("function f() -> bool:\n    return true == 1.0", "same type");
 
+  auto logic = Parser("not false and true or 1 < 2").parse();
+  const auto logicModel = SemanticAnalyzer().analyze(logic);
+  require(logicModel.typeOf(*std::get<ExprPtr>(logic.items[0])) == Type::Bool,
+          "Boolean operators produce bool");
+  reject("not 1", "operator 'not' requires a bool operand");
+  reject("false and 2", "operator 'and' requires two bool operands");
+  reject("1 or true", "operator 'or' requires two bool operands");
+  reject("true or missing()", "unknown function 'missing'");
+
   auto conditional = Parser("if false:\n    true\nelse:\n    false").parse();
   const auto conditionalModel = SemanticAnalyzer().analyze(conditional);
   require(conditionalModel.typeOf(*std::get<ExprPtr>(conditional.items[0])) ==

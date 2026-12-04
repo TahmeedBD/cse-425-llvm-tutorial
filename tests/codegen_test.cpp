@@ -153,5 +153,31 @@ int main() {
   require(control.find("fadd double %i, 1.000000e+00") != std::string::npos,
           "default step updates the outer loop counter");
 
+  const auto logic = generate(R"(function both(left: bool, right: bool) -> bool:
+    return left and probe(right)
+function either(left: bool, right: bool) -> bool:
+    return left or probe(right)
+function nested(a: bool, b: bool, c: bool) -> bool:
+    return (a or b) and (b or not c)
+function probe(value: bool) -> bool:
+    return value)");
+  require(logic.find("br i1 %left, label %logic.rhs, label %logic.merge") !=
+              std::string::npos,
+          "and enters the right-hand block on true");
+  require(logic.find("br i1 %left, label %logic.merge, label %logic.rhs") !=
+              std::string::npos,
+          "or enters the right-hand block on false");
+  const auto rhs = logic.find("\nlogic.rhs:");
+  const auto merge = logic.find("\nlogic.merge:", rhs);
+  const auto call = logic.find("call i1 @probe(i1 %right)", rhs);
+  require(rhs != std::string::npos && merge != std::string::npos &&
+              call < merge,
+          "the right-hand call is emitted inside its guarded block");
+  require(logic.find("phi i1 [ false, %entry ]") != std::string::npos &&
+              logic.find("phi i1 [ true, %entry ]") != std::string::npos,
+          "short-circuited results enter the Boolean phi");
+  require(logic.find("xor i1 %c, true") != std::string::npos,
+          "not inverts an i1 value");
+
   std::cout << "All code generation tests passed.\n";
 }

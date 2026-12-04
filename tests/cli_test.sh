@@ -122,4 +122,32 @@ fi
 test ! -s "$test_dir/actual"
 grep -Fq '<stdin>:2:4: error: if condition must be bool' "$test_dir/error"
 
+cat > "$test_dir/logical.toy" <<'EOF'
+function eligible(age: float, score: float, waived: bool) -> bool:
+    return age >= 18 and score >= 75 or waived
+eligible(20, 80, false)
+eligible(16, 80, false)
+eligible(16, 30, true)
+not 2 < 3
+not 3 < 2 and true
+true or false and false
+if eligible(20, 70, false) or not false:
+    true
+else:
+    false
+EOF
+printf 'true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\n' > "$test_dir/expected"
+"$toy" --run "$test_dir/logical.toy" > "$test_dir/actual"
+diff -u "$test_dir/expected" "$test_dir/actual"
+
+if printf 'true\nfalse and 1\n' |
+  "$toy" --run > "$test_dir/actual" 2> "$test_dir/error"; then
+  echo 'Expected both operands to be type-checked before execution' >&2
+  exit 1
+else
+  test "$?" -eq 1
+fi
+test ! -s "$test_dir/actual"
+grep -Fq "<stdin>:2:7: error: operator 'and' requires two bool operands" "$test_dir/error"
+
 echo 'All CLI tests passed.'
