@@ -2,13 +2,14 @@
 
 This project develops a reusable language implementation alongside the LLVM Kaleidoscope tutorial. [LLVM tutorial](https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html) · [Language design](docs/LANGUAGE_DESIGN.md)
 
-Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md) and [Chapter 4](docs/CHAPTER_04.md).
+Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md) and [Chapter 5](docs/CHAPTER_05.md).
 
-## Current milestone — Chapter 4 optimization and JIT execution
+## Current milestone — Chapter 5 control flow
 
 The compiler parses source, checks names and types, and emits verified LLVM IR.
 It supports typed float and bool functions, explicit returns, arithmetic,
-comparisons, function calls and forward references within a source file.
+comparisons, conditional expressions, `for` statements, and forward calls
+within a source file.
 Use the optimizer to inspect optimized LLVM IR or run standalone expressions
 as native code through LLVM's JIT.
 
@@ -74,11 +75,6 @@ clang-format --dry-run --Werror toy.cpp src/*.h src/*.cpp tests/*.cpp
 C++ source follows LLVM style, with two-space indentation and an 80-column
 limit. The source language uses four-space block indentation.
 
-### Subsequent chapters
-
-Chapter 5 extends the language with control flow. Native function declarations
-are deferred until the language defines its foreign-function interface.
-
 ## Structure
 
 - toy.cpp — command-line driver
@@ -86,7 +82,7 @@ are deferred until the language defines its foreign-function interface.
 - src/ast.h and src/ast.cpp — backend-independent AST
 - src/parser.h and src/parser.cpp — recursive descent and precedence climbing
 - src/semantic.h and src/semantic.cpp — static name and type analysis
-- src/codegen.h and src/codegen.cpp — typed LLVM IR generation and verification
+- src/codegen.h and src/codegen.cpp — typed IR, control-flow lowering and verification
 - src/optimizer.h and src/optimizer.cpp — LLVM optimization passes
 - src/jit.h and src/jit.cpp — native execution through LLVM ORC
 - tests/ — lexer, parser, semantic, code generation and CLI regression tests

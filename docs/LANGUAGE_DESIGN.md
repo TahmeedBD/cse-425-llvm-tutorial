@@ -261,3 +261,21 @@ Chapter 4 adds native batch execution with `--run`. The driver reads one file or
 Plain `toy` emits the Chapter 3 IR. `--opt` emits IR after running LLVM's Chapter 4 optimization passes. `--run` uses the same passes before execution. The passes preserve the existing scalar type and floating-point semantics.
 
 An interactive session and foreign-function interface remain future work. See [Chapter 4 implementation notes](CHAPTER_04.md).
+
+### Chapter 5 scope decisions
+
+An `if` expression uses a `bool` condition and two indented, single-expression
+branches, with `else` aligned to the line that opens the `if`. The two branch
+values must have the same type. The selected branch supplies the value of the
+expression. A function can return that value through an explicit `return if`.
+
+`for i: float = initial, condition, step:` introduces a read-only counter
+scoped to the loop. The initializer runs in the enclosing scope. The condition
+must be `bool` and is tested before each iteration. After the body, the step is
+evaluated and added to the counter. It defaults to `1.0`. The initializer and
+step use `float`. The body can contain nested loops and expressions whose
+values are discarded. A function body can contain loops before its final
+explicit return.
+
+The compiler lowers these constructs to LLVM branches and PHI nodes, and the
+existing JIT executes the generated control flow. [Chapter 5 implementation notes](CHAPTER_05.md)
