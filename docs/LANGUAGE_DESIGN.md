@@ -238,3 +238,7 @@ The precedents motivate individual design choices; this language is not intended
 Confirmed direction: strong explicit static typing; numeric interoperability; indentation; explicit function returns with unit instead of void; functional-first expression semantics; no conventional OOP initially; structs and dot notation as planned features; one canonical idiom where practical; reasonably high native performance.
 
 The exact syntax and semantics of unfinished features remain proposals. Update this document as decisions are validated by implementation and tests.
+
+### Chapter 2 scope decisions
+
+The academic frontend milestone brings forward a limited subset of Milestone B: four-space layout, explicit `float` annotations, and a single explicit return statement per function. The parser recognizes arithmetic and all six comparison operators. Comparisons are non-associative and have no implemented type-checking or evaluation semantics yet; the intended result type remains `bool`. Parentheses permit multiline continuation. Standalone top-level expressions are a tutorial development facility, not a commitment to permanent source-language semantics. External declarations and FFI remain deferred. See [Chapter 2 implementation notes](CHAPTER_02.md) for the supported grammar and layout details.
