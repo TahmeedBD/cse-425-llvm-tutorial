@@ -253,3 +253,11 @@ Arithmetic and unary negation require float operands. Ordered comparisons requir
 A separate semantic analysis pass collects all function signatures before checking bodies and standalone expressions. Forward references, recursion and mutual recursion within one source file are allowed; duplicate functions and parameters, unknown names and incompatible argument or return types are rejected. No overloading, implicit bool/float conversion or external declarations are introduced. A backend-independent semantic model records expression types.
 
 A separate LLVM code generator produces typed, verified IR. Standalone expressions lower to distinct synthetic zero-argument functions returning the expression type. The CLI emits IR by default and retains AST and token inspection modes. LLVM 21.1 is required for the full build; the reference WSL toolchain is 21.1.8. Execution, JIT, optimization passes, FFI, integer and unit types, logical operators and control flow remain deferred. See [Chapter 3 implementation notes](CHAPTER_03.md).
+
+### Chapter 4 scope decisions
+
+Chapter 4 adds native batch execution with `--run`. The driver reads one file or standard input to EOF, checks the whole program, then evaluates top-level expressions in source order. Each expression prints one value on its own line. Boolean results use `true` or `false`. Float results use enough significant digits to round-trip a binary64 value. Named functions are callable throughout the input. An empty input or a program consisting of definitions produces no results.
+
+Plain `toy` emits the Chapter 3 IR. `--opt` emits IR after running LLVM's Chapter 4 optimization passes. `--run` uses the same passes before execution. The passes preserve the existing scalar type and floating-point semantics.
+
+An interactive session and foreign-function interface remain future work. See [Chapter 4 implementation notes](CHAPTER_04.md).

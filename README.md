@@ -1,19 +1,22 @@
 # LLVM Kaleidoscope Tutorial
 
-This project follows the [LLVM Kaleidoscope tutorial](https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html) while developing a reusable language implementation. See the [language design specification](docs/LANGUAGE_DESIGN.md), [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md) and [Chapter 3](docs/CHAPTER_03.md) implementation notes.
+This project develops a reusable language implementation alongside the LLVM Kaleidoscope tutorial. [LLVM tutorial](https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html) · [Language design](docs/LANGUAGE_DESIGN.md)
 
-## Current milestone: Chapter 3 — LLVM IR generation
+Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md) and [Chapter 4](docs/CHAPTER_04.md).
+
+## Current milestone — Chapter 4 optimization and JIT execution
 
 The compiler parses source, checks names and types, and emits verified LLVM IR.
 It supports typed float and bool functions, explicit returns, arithmetic,
 comparisons, function calls and forward references within a source file.
-Standalone expressions generate synthetic functions. The compiler does not
-execute source programs or run an optimization pipeline yet.
+Use the optimizer to inspect optimized LLVM IR or run standalone expressions
+as native code through LLVM's JIT.
 
 ### Build and test
 
-Use a C++17-capable compiler and LLVM 21.1 development libraries. The reference
-WSL toolchain is Clang/LLVM 21.1.8, GCC 15.2, CMake, Ninja and clang-format.
+Use a C++17-capable compiler and LLVM 21.1 development libraries with the native
+target and ORC JIT. The reference WSL toolchain is Clang/LLVM 21.1.8, GCC 15.2,
+CMake, Ninja and clang-format. The CLI regression suite uses a POSIX shell.
 LLVM's CMake exports may require development packages for LLVM's transitive
 dependencies. On Ubuntu/WSL, install `libzstd-dev` if configuration reports
 missing `zstd::libzstd_shared`.
@@ -37,21 +40,26 @@ ctest --test-dir build/cmake --output-on-failure
 ### Run
 
 ```sh
-printf 'function square(x: float) -> float:\n    return x * x\nsquare(3)\n' | ./toy
+printf 'function square(x: float) -> float:\n    return x * x\nsquare(3)\n' | ./toy --run
 ./toy path/to/source
+./toy --opt path/to/source
+./toy --run path/to/source
 ./toy --ast path/to/source
 ./toy --tokens path/to/source
 ```
 
-Without a file argument, the driver reads standard input until EOF.
-The default mode prints LLVM IR to stdout; inspection modes stop after parsing
-or tokenization respectively. Source-located diagnostics go to stderr and
-cause a nonzero exit status.
+With no file argument, the driver reads standard input until EOF. Plain `toy`
+prints verified LLVM IR, `--opt` prints verified optimized IR, and `--run`
+optimizes and executes top-level expressions in source order. `--run` prints
+one value per line, with Boolean results spelled `true` or `false`. Function
+definitions are available to expressions throughout the input. The inspection
+modes stop after parsing or tokenization. Source-located diagnostics go to
+stderr and cause a nonzero exit status.
 
 To independently verify the generated IR:
 
 ```sh
-./toy path/to/source > build/example.ll
+./toy --opt path/to/source > build/example.ll
 llvm-as build/example.ll -o build/example.bc
 opt -passes=verify -disable-output build/example.bc
 ```
@@ -68,8 +76,8 @@ limit. The source language uses four-space block indentation.
 
 ### Subsequent chapters
 
-Chapter 4 adds optimization and JIT execution. No execution or external
-function declarations are implemented in Chapter 3.
+Chapter 5 extends the language with control flow. Native function declarations
+are deferred until the language defines its foreign-function interface.
 
 ## Structure
 
@@ -79,5 +87,7 @@ function declarations are implemented in Chapter 3.
 - src/parser.h and src/parser.cpp — recursive descent and precedence climbing
 - src/semantic.h and src/semantic.cpp — static name and type analysis
 - src/codegen.h and src/codegen.cpp — typed LLVM IR generation and verification
-- tests/ — lexer, parser, semantic and code generation regression tests
+- src/optimizer.h and src/optimizer.cpp — LLVM optimization passes
+- src/jit.h and src/jit.cpp — native execution through LLVM ORC
+- tests/ — lexer, parser, semantic, code generation and CLI regression tests
 - docs/ — project design and milestone notes
