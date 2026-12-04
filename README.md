@@ -2,9 +2,9 @@
 
 This project develops a reusable language implementation alongside the LLVM Kaleidoscope tutorial. [LLVM tutorial](https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html) · [Language design](docs/LANGUAGE_DESIGN.md)
 
-Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md), [Chapter 5](docs/CHAPTER_05.md), [Chapter 6](docs/CHAPTER_06.md) and [Chapter 7](docs/CHAPTER_07.md).
+Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md), [Chapter 5](docs/CHAPTER_05.md), [Chapter 6](docs/CHAPTER_06.md), [Chapter 7](docs/CHAPTER_07.md) and [Chapter 8](docs/CHAPTER_08.md).
 
-## Current milestone — Chapter 7 local variables
+## Current milestone — Chapter 8 native object files
 
 The compiler parses source, checks names and types, and emits verified LLVM IR.
 It supports typed float and bool functions, explicit returns, arithmetic,
@@ -12,14 +12,15 @@ comparisons, short-circuit Boolean operators, conditional expressions, `for`
 statements, and forward calls within a source file. Local declarations use
 `x: float = 0` for a mutable binding and `let x: float = 0` for a read-only
 binding. Assignments such as `x = x + 1` are statements.
-Use the optimizer to inspect optimized LLVM IR or run standalone expressions
-as native code through LLVM's JIT.
+Use the optimizer to inspect optimized LLVM IR, run standalone expressions
+through LLVM's JIT, or emit a host-native object to link with a C or C++ driver.
 
 ### Build and test
 
 Use a C++17-capable compiler and LLVM 21.1 development libraries with the native
 target and ORC JIT. The reference WSL toolchain is Clang/LLVM 21.1.8, GCC 15.2,
-CMake, Ninja and clang-format. The CLI regression suite uses a POSIX shell.
+CMake, Ninja and clang-format. The CLI and object regression suites use a
+POSIX shell.
 LLVM's CMake exports may require development packages for LLVM's transitive
 dependencies. On Ubuntu/WSL, install `libzstd-dev` if configuration reports
 missing `zstd::libzstd_shared`.
@@ -49,6 +50,7 @@ printf 'function square(x: float) -> float:\n    return x * x\nsquare(3)\n' | ./
 ./toy --run path/to/source
 ./toy --ast path/to/source
 ./toy --tokens path/to/source
+./toy --emit-obj -o library.o library.toy
 ```
 
 With no file argument, the driver reads standard input until EOF. Plain `toy`
@@ -58,6 +60,10 @@ one value per line, with Boolean results spelled `true` or `false`. Function
 definitions are available to expressions throughout the input. The inspection
 modes stop after parsing or tokenization. Source-located diagnostics go to
 stderr and cause a nonzero exit status.
+
+Object mode accepts function definitions and exports them with the `toy_`
+prefix. The link interface uses C `double` for `float` and `uint32_t` for
+`bool`. See the complete link-and-run example in the [Chapter 8 notes](docs/CHAPTER_08.md).
 
 To independently verify the generated IR:
 
@@ -87,5 +93,7 @@ limit. The source language uses four-space block indentation.
 - src/codegen.h and src/codegen.cpp — typed IR, control-flow lowering and verification
 - src/optimizer.h and src/optimizer.cpp — LLVM optimization passes
 - src/jit.h and src/jit.cpp — native execution through LLVM ORC
-- tests/ — lexer, parser, semantic, code generation and CLI regression tests
+- src/native.h and src/native.cpp — target initialization and scalar ABI bridge
+- src/object.h and src/object.cpp — native object emission
+- tests/ — lexer, parser, semantic, code generation, CLI and object regression tests
 - docs/ — project design and milestone notes

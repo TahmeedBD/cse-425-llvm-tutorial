@@ -310,3 +310,16 @@ for the counter runs in the enclosing scope.
 The compiler lowers mutable locals to typed entry-block stack slots. LLVM's
 `mem2reg` pass promotes those slots to SSA values in `--opt` and `--run`.
 Read-only bindings use SSA values directly. [Chapter 7 implementation notes](CHAPTER_07.md)
+
+### Chapter 8 scope decisions
+
+`--emit-obj -o output-file` emits an optimized, position-independent object for
+the host with generic CPU settings. Object input consists of function
+definitions. Top-level expressions receive a source-located diagnostic in this
+mode.
+
+Each function definition exports a C-linkage symbol with a `toy_` prefix.
+The compiler maps `float` to `double` and bridges `bool` through `uint32_t`.
+Zero input means false and any nonzero input means true. Boolean results use
+zero or one. Source-language calls use their declared types. A system toolchain
+links the object with a native driver. [Chapter 8 implementation notes](CHAPTER_08.md)
