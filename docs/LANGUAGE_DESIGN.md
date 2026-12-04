@@ -242,3 +242,14 @@ The exact syntax and semantics of unfinished features remain proposals. Update t
 ### Chapter 2 scope decisions
 
 The academic frontend milestone brings forward a limited subset of Milestone B: four-space layout, explicit `float` annotations, and a single explicit return statement per function. The parser recognizes arithmetic and all six comparison operators. Comparisons are non-associative and have no implemented type-checking or evaluation semantics yet; the intended result type remains `bool`. Parentheses permit multiline continuation. Standalone top-level expressions are a tutorial development facility, not a commitment to permanent source-language semantics. External declarations and FFI remain deferred. See [Chapter 2 implementation notes](CHAPTER_02.md) for the supported grammar and layout details.
+
+
+### Chapter 3 scope decisions
+
+Chapter 3 implements static semantics for the scalar subset: `float` (LLVM double) and `bool` (LLVM i1), with explicitly annotated parameters and returns. Numeric literals, including whole-number spellings, still denote float values in this milestone; integer semantics remain deferred. The spellings `float`, `bool`, `true` and `false` are reserved.
+
+Arithmetic and unary negation require float operands. Ordered comparisons require two floats and return bool; equality and inequality require two operands of the same supported type and return bool. Float comparison predicates are ordered for <, <=, >, >= and ==, and unordered-or-not-equal for !=. Thus comparisons involving NaN are false except !=, which is true. Ordinary LLVM floating-point arithmetic is used without fast-math flags; zero division is not trapped by this milestone. These are current scalar lowering rules, not a final specification of all numerical edge cases.
+
+A separate semantic analysis pass collects all function signatures before checking bodies and standalone expressions. Forward references, recursion and mutual recursion within one source file are allowed; duplicate functions and parameters, unknown names and incompatible argument or return types are rejected. No overloading, implicit bool/float conversion or external declarations are introduced. A backend-independent semantic model records expression types.
+
+A separate LLVM code generator produces typed, verified IR. Standalone expressions lower to distinct synthetic zero-argument functions returning the expression type. The CLI emits IR by default and retains AST and token inspection modes. LLVM 21.1 is required for the full build; the reference WSL toolchain is 21.1.8. Execution, JIT, optimization passes, FFI, integer and unit types, logical operators and control flow remain deferred. See [Chapter 3 implementation notes](CHAPTER_03.md).
