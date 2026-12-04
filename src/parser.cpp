@@ -1,0 +1,187 @@
+#include "parser.h"
+
+namespace toy {
+namespace {
+
+int precedence(const Token &token) {
+  if (token.kind != TokenKind::Symbol)
+    return -1;
+  const auto &op = token.lexeme;
+  if (op == "*" || op == "/")
+    return 30;
+  if (op == "+" || op == "-")
+    return 20;
+  if (op == "==" || op == "!=" || op == "<" || op == ">" || op == "<=" ||
+      op == ">=")
+    return 10;
+  return -1;
+}
+
+} // namespace
+
+Parser::Parser(std::string source)
+    : lexer_(std::move(source)), current_(lexer_.next()) {
+  checkToken();
+}
+
+void Parser::checkToken() const {
+  if (current_.kind == TokenKind::Error)
+    fail(current_.diagnostic);
+}
+
+void Parser::fail(const std::string &message) const {
+  throw ParseError(current_.location, message);
+}
+
+Token Parser::consume() {
+  Token token = std::move(current_);
+  current_ = lexer_.next();
+  checkToken();
+  return token;
+}
+
+Token Parser::expect(TokenKind kind, const char *message) {
+  if (current_.kind != kind)
+    fail(message);
+  return consume();
+}
+
+bool Parser::isSymbol(const char *symbol) const {
+  return current_.kind == TokenKind::Symbol && current_.lexeme == symbol;
+}
+
+Token Parser::expectSymbol(const char *symbol) {
+  if (!isSymbol(symbol))
+    fail(std::string("expected '") + symbol + "'");
+  return consume();
+}
+
+Program Parser::parse() {
+  Program program;
+  while (current_.kind != TokenKind::Eof) {
+    if (current_.kind == TokenKind::Function) {
+      program.items.emplace_back(parseFunction());
+    } else {
+      auto expression = parseExpression();
+      expect(TokenKind::Newline, "expected end of expression");
+      program.items.emplace_back(std::move(expression));
+    }
+  }
+  return program;
+}
+
+Function Parser::parseFunction() {
+  auto signature = parseSignature();
+  expectSymbol(":");
+  expect(TokenKind::Newline, "expected newline after function signature");
+  auto body = parseBlock();
+  return {std::move(signature), std::move(body)};
+}
+
+Signature Parser::parseSignature() {
+  const auto keyword = expect(TokenKind::Function, "expected 'function'");
+  auto name = expect(TokenKind::Identifier, "expected function name");
+  expectSymbol("(");
+  std::vector<Parameter> parameters;
+  if (!isSymbol(")")) {
+    do {
+      parameters.push_back(parseParameter());
+      if (!isSymbol(","))
+        break;
+      consume();
+    } while (true);
+  }
+  expectSymbol(")");
+  expectSymbol("->");
+  const auto returnType = parseType();
+  return {keyword.location, std::move(name.lexeme), std::move(parameters),
+          returnType};
+}
+
+Parameter Parser::parseParameter() {
+  auto name = expect(TokenKind::Identifier, "expected parameter name");
+  expectSymbol(":");
+  const auto type = parseType();
+  return {name.location, std::move(name.lexeme), type};
+}
+
+Type Parser::parseType() {
+  if (current_.kind != TokenKind::Identifier || current_.lexeme != "float")
+    fail("expected supported type 'float'");
+  consume();
+  return Type::Float;
+}
+
+Block Parser::parseBlock() {
+  const auto indent = expect(TokenKind::Indent, "expected indented body");
+  Block block{indent.location, {}};
+  const auto keyword =
+      expect(TokenKind::Return, "expected explicit 'return' statement");
+  auto value = parseExpression();
+  expect(TokenKind::Newline, "expected end of return statement");
+  block.statements.push_back(
+      std::make_unique<ReturnStmt>(keyword.location, std::move(value)));
+  expect(TokenKind::Dedent, "expected end of function body (one return only)");
+  return block;
+}
+
+// Precedence climbing: the right operand accepts only tighter operators,
+// which makes equal-precedence arithmetic operators left-associative.
+ExprPtr Parser::parseExpression(int minPrecedence) {
+  auto left = parseUnary();
+  bool compared = false;
+  while (precedence(current_) >= minPrecedence) {
+    const int priority = precedence(current_);
+    if (priority == 10 && compared)
+      fail("comparison operators cannot be chained; use parentheses");
+    if (priority == 10)
+      compared = true;
+    auto op = consume();
+    auto right = parseExpression(priority + 1);
+    left = std::make_unique<BinaryExpr>(std::move(op), std::move(left),
+                                        std::move(right));
+  }
+  return left;
+}
+
+ExprPtr Parser::parseUnary() {
+  if (isSymbol("-")) {
+    auto op = consume();
+    return std::make_unique<UnaryExpr>(std::move(op), parseUnary());
+  }
+  return parsePrimary();
+}
+
+ExprPtr Parser::parsePrimary() {
+  if (current_.kind == TokenKind::Number)
+    return std::make_unique<NumberExpr>(consume());
+  if (current_.kind == TokenKind::Identifier)
+    return parseIdentifier();
+  if (isSymbol("(")) {
+    consume();
+    auto expression = parseExpression();
+    expectSymbol(")");
+    return expression;
+  }
+  fail("expected expression");
+}
+
+ExprPtr Parser::parseIdentifier() {
+  auto name = consume();
+  if (!isSymbol("("))
+    return std::make_unique<VariableExpr>(std::move(name));
+  consume();
+  std::vector<ExprPtr> arguments;
+  if (!isSymbol(")")) {
+    do {
+      arguments.push_back(parseExpression());
+      if (!isSymbol(","))
+        break;
+      consume();
+    } while (true);
+  }
+  expectSymbol(")");
+  return std::make_unique<CallExpr>(std::move(name), std::move(arguments));
+}
+
+} // namespace toy

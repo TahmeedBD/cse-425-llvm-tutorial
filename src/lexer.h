@@ -3,8 +3,8 @@
 
 #include <cstddef>
 #include <deque>
-#include <vector>
 #include <string>
+#include <vector>
 
 namespace toy {
 

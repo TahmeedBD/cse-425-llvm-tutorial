@@ -1,0 +1,78 @@
+#include "ast.h"
+
+namespace toy {
+namespace {
+
+std::ostream &indent(std::ostream &out, unsigned depth) {
+  return out << std::string(depth * 2, ' ');
+}
+
+const char *typeName(Type type) {
+  switch (type) {
+  case Type::Float:
+    return "float";
+  }
+  return "unknown";
+}
+
+} // namespace
+
+void NumberExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Number " << spelling << '\n';
+}
+
+void VariableExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Variable " << name << '\n';
+}
+
+void UnaryExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Unary " << op << '\n';
+  operand->print(out, depth + 1);
+}
+
+void BinaryExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Binary " << op << '\n';
+  left->print(out, depth + 1);
+  right->print(out, depth + 1);
+}
+
+void CallExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Call " << callee << '\n';
+  for (const auto &argument : arguments)
+    argument->print(out, depth + 1);
+}
+
+void ReturnStmt::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Return\n";
+  value->print(out, depth + 1);
+}
+
+void Block::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Block\n";
+  for (const auto &statement : statements)
+    statement->print(out, depth + 1);
+}
+
+void Function::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Function " << signature.name << '\n';
+  for (const auto &parameter : signature.parameters)
+    indent(out, depth + 1)
+        << "Parameter " << parameter.name << ": " << typeName(parameter.type)
+        << '\n';
+  indent(out, depth + 1)
+      << "Return type: " << typeName(signature.returnType) << '\n';
+  body.print(out, depth + 1);
+}
+
+void Program::print(std::ostream &out) const {
+  for (const auto &item : items) {
+    if (const auto *function = std::get_if<Function>(&item)) {
+      function->print(out, 0);
+    } else {
+      out << "TopLevelExpression\n";
+      std::get<ExprPtr>(item)->print(out, 1);
+    }
+  }
+}
+
+} // namespace toy
