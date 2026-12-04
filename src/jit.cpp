@@ -1,10 +1,9 @@
 #include "jit.h"
 #include "codegen.h"
+#include "native.h"
 #include "optimizer.h"
 
 #include <llvm/ExecutionEngine/Orc/LLJIT.h>
-#include <llvm/IR/IRBuilder.h>
-#include <llvm/Support/TargetSelect.h>
 
 #include <cstdint>
 #include <iomanip>
@@ -22,22 +21,14 @@ void prepareSymbols(GeneratedProgram &program) {
   for (auto &function : module)
     function.setName(llvm::Twine(prefix) + function.getName());
 
-  llvm::IRBuilder<> builder(module.getContext());
   for (auto &expression : program.expressions) {
     expression.symbol.insert(0, prefix);
     if (expression.type != Type::Bool)
       continue;
 
-    // An LLVM i1 does not by itself specify the native C++ bool return ABI.
     auto *callee = module.getFunction(expression.symbol);
     expression.symbol += ".native";
-    auto *signature = llvm::FunctionType::get(builder.getInt32Ty(), false);
-    auto *entry = llvm::Function::Create(
-        signature, llvm::Function::ExternalLinkage, expression.symbol, module);
-    builder.SetInsertPoint(
-        llvm::BasicBlock::Create(module.getContext(), "entry", entry));
-    auto *result = builder.CreateCall(callee);
-    builder.CreateRet(builder.CreateZExt(result, builder.getInt32Ty()));
+    createNativeEntry(*callee, expression.symbol);
   }
 }
 
@@ -47,11 +38,7 @@ void runProgram(GeneratedProgram program, std::ostream &output) {
   if (program.expressions.empty())
     return;
 
-  static const bool targetUnavailable =
-      llvm::InitializeNativeTarget() ||
-      llvm::InitializeNativeTargetAsmPrinter();
-  if (targetUnavailable)
-    throw CodegenError({}, "cannot initialize the LLVM native target");
+  initializeNativeTarget();
 
   auto jit = llvm::orc::LLJITBuilder().create();
   if (!jit)

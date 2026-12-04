@@ -1,9 +1,11 @@
 #include "src/codegen.h"
 #include "src/jit.h"
+#include "src/object.h"
 #include "src/optimizer.h"
 #include "src/parser.h"
 #include "src/semantic.h"
 
+#include <llvm/Support/FileSystem.h>
 #include <llvm/Support/raw_ostream.h>
 
 #include <fstream>
@@ -16,7 +18,7 @@
 
 namespace {
 
-enum class OutputMode { LLVMIR, OptimizedIR, Run, AST, Tokens };
+enum class OutputMode { LLVMIR, OptimizedIR, Run, AST, Tokens, Object };
 
 void diagnostic(const char *name, toy::SourceLocation loc,
                 const std::string &message) {
@@ -58,6 +60,7 @@ int dumpTokens(std::string source, const char *name) {
 
 void usage(std::ostream &out) {
   out << "usage: toy [--opt | --run | --ast | --tokens] [source-file]\n"
+         "       toy --emit-obj -o output-file [source-file]\n"
          "  default: generate and print LLVM IR\n"
          "  --opt:   optimize and print LLVM IR\n"
          "  --run:   execute top-level expressions and print their results\n"
@@ -69,6 +72,7 @@ void usage(std::ostream &out) {
 
 int main(int argc, char **argv) {
   OutputMode mode = OutputMode::LLVMIR;
+  std::string objectPath;
   int index = 1;
   if (index < argc) {
     const std::string option = argv[index];
@@ -84,6 +88,19 @@ int main(int argc, char **argv) {
     } else if (option == "--run") {
       mode = OutputMode::Run;
       ++index;
+    } else if (option == "--emit-obj") {
+      if (argc < 4 || std::string(argv[2]) != "-o") {
+        usage(std::cerr);
+        return 2;
+      }
+      objectPath = argv[3];
+      if (objectPath.empty() || objectPath == "-" ||
+          objectPath.rfind("--", 0) == 0) {
+        usage(std::cerr);
+        return 2;
+      }
+      mode = OutputMode::Object;
+      index += 3;
     } else if (option == "--help") {
       usage(std::cout);
       return 0;
@@ -129,6 +146,11 @@ int main(int argc, char **argv) {
     auto generated = toy::generateIR(name, program, semantics);
     if (mode == OutputMode::Run) {
       toy::runProgram(std::move(generated), std::cout);
+    } else if (mode == OutputMode::Object) {
+      if (file.is_open() && llvm::sys::fs::equivalent(name, objectPath))
+        throw toy::CodegenError({},
+                                "object output would replace the source file");
+      toy::emitObject(std::move(generated), objectPath);
     } else {
       if (mode == OutputMode::OptimizedIR)
         toy::optimizeIR(*generated.module);
