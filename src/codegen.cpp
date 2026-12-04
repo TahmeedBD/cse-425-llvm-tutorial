@@ -19,9 +19,8 @@ CodeGenerator::CodeGenerator(std::string moduleName)
 
 const llvm::Module &CodeGenerator::module() const { return *module_; }
 
-[[noreturn]] void
-CodeGenerator::fail(SourceLocation location,
-                    const std::string &message) const {
+[[noreturn]] void CodeGenerator::fail(SourceLocation location,
+                                      const std::string &message) const {
   throw CodegenError(location, message);
 }
 
@@ -35,19 +34,17 @@ llvm::Type *CodeGenerator::llvmType(Type type) {
   return nullptr;
 }
 
-llvm::Function *
-CodeGenerator::declareFunction(const Signature &signature) {
+llvm::Function *CodeGenerator::declareFunction(const Signature &signature) {
   std::vector<llvm::Type *> parameterTypes;
   parameterTypes.reserve(signature.parameters.size());
   for (const auto &parameter : signature.parameters)
     parameterTypes.push_back(llvmType(parameter.type));
 
-  auto *functionType =
-      llvm::FunctionType::get(llvmType(signature.returnType), parameterTypes,
-                              false);
-  auto *function = llvm::Function::Create(
-      functionType, llvm::Function::ExternalLinkage, signature.name,
-      module_.get());
+  auto *functionType = llvm::FunctionType::get(llvmType(signature.returnType),
+                                               parameterTypes, false);
+  auto *function =
+      llvm::Function::Create(functionType, llvm::Function::ExternalLinkage,
+                             signature.name, module_.get());
 
   auto parameter = signature.parameters.begin();
   for (auto &argument : function->args()) {
@@ -133,8 +130,7 @@ void CodeGenerator::generateFunction(const Function &function) {
 void CodeGenerator::generateTopLevelExpression(const Expr &expression) {
   const Type resultType = semantics_->typeOf(expression);
   auto *functionType = llvm::FunctionType::get(llvmType(resultType), false);
-  const std::string name =
-      "__toy_expr." + std::to_string(expressionIndex_++);
+  const std::string name = "__toy_expr." + std::to_string(expressionIndex_++);
   auto *function = llvm::Function::Create(
       functionType, llvm::Function::ExternalLinkage, name, module_.get());
   auto *entry = llvm::BasicBlock::Create(context_, "entry", function);
@@ -153,8 +149,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
 
   case ExprKind::Boolean: {
     const auto &boolean = static_cast<const BooleanExpr &>(expression);
-    return llvm::ConstantInt::get(llvmType(Type::Bool),
-                                  boolean.value ? 1 : 0);
+    return llvm::ConstantInt::get(llvmType(Type::Bool), boolean.value ? 1 : 0);
   }
 
   case ExprKind::Variable: {
@@ -189,8 +184,7 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
     if (op == "/")
       return builder_.CreateFDiv(left, right, "divtmp");
 
-    const bool booleanOperands =
-        semantics_->typeOf(*binary.left) == Type::Bool;
+    const bool booleanOperands = semantics_->typeOf(*binary.left) == Type::Bool;
     if (booleanOperands) {
       if (op == "==")
         return builder_.CreateICmpEQ(left, right, "cmptmp");

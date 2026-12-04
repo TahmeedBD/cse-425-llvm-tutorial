@@ -121,11 +121,11 @@ int main() {
           "Boolean function signature");
   const auto *sameReturn =
       dynamic_cast<const ReturnStmt *>(same.body.statements[0].get());
-  require(sameReturn != nullptr &&
-              as<BinaryExpr>(sameReturn->value).op == "==",
+  require(sameReturn != nullptr && as<BinaryExpr>(sameReturn->value).op == "==",
           "Boolean comparison expression");
-  require(!as<BooleanExpr>(as<BinaryExpr>(
-               std::get<ExprPtr>(boolProgram.items[1])).left).value,
+  require(!as<BooleanExpr>(
+               as<BinaryExpr>(std::get<ExprPtr>(boolProgram.items[1])).left)
+               .value,
           "Boolean literal false");
 
   auto args = Parser("function add(x: float, y: float) -> float:\n"

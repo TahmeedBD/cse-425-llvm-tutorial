@@ -30,9 +30,8 @@ Type SemanticModel::typeOf(const Expr &expression) const {
   return found->second;
 }
 
-[[noreturn]] void
-SemanticAnalyzer::fail(SourceLocation location,
-                       const std::string &message) const {
+[[noreturn]] void SemanticAnalyzer::fail(SourceLocation location,
+                                         const std::string &message) const {
   throw SemanticError(location, message);
 }
 

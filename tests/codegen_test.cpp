@@ -37,21 +37,20 @@ std::string generate(const char *source) {
 } // namespace
 
 int main() {
-  const auto ir = generate(
-      "function square(x: float) -> float:\n"
-      "    return x * x\n"
-      "function positive(x: float) -> bool:\n"
-      "    return x > 0.0\n"
-      "function same(x: bool, y: bool) -> bool:\n"
-      "    return x == y\n"
-      "function different(x: float, y: float) -> bool:\n"
-      "    return x != y\n"
-      "function first(x: float) -> float:\n"
-      "    return second(x)\n"
-      "function second(x: float) -> float:\n"
-      "    return first(x)\n"
-      "square(3.0) + -2.0 * 5.0\n"
-      "true != false");
+  const auto ir = generate("function square(x: float) -> float:\n"
+                           "    return x * x\n"
+                           "function positive(x: float) -> bool:\n"
+                           "    return x > 0.0\n"
+                           "function same(x: bool, y: bool) -> bool:\n"
+                           "    return x == y\n"
+                           "function different(x: float, y: float) -> bool:\n"
+                           "    return x != y\n"
+                           "function first(x: float) -> float:\n"
+                           "    return second(x)\n"
+                           "function second(x: float) -> float:\n"
+                           "    return first(x)\n"
+                           "square(3.0) + -2.0 * 5.0\n"
+                           "true != false");
 
   require(ir.find("define double @square(double %x)") != std::string::npos,
           "float function signature");
@@ -75,44 +74,42 @@ int main() {
           "floating-point top-level expression");
   require(ir.find("define i1 @__toy_expr.1()") != std::string::npos,
           "Boolean top-level expression");
-  require(ir.find("ret i1") != std::string::npos,
-          "Boolean return instruction");
+  require(ir.find("ret i1") != std::string::npos, "Boolean return instruction");
 
   // Nonconstant operands prevent IRBuilder's constant folder from hiding
   // the instruction kinds and comparison predicates under test.
-  const auto operators = generate(
-      "function arithmetic(x: float, y: float) -> float:\n"
-      "    return -(x + y) * (x - y) / y\n"
-      "function lt(x: float, y: float) -> bool:\n"
-      "    return x < y\n"
-      "function le(x: float, y: float) -> bool:\n"
-      "    return x <= y\n"
-      "function gt(x: float, y: float) -> bool:\n"
-      "    return x > y\n"
-      "function ge(x: float, y: float) -> bool:\n"
-      "    return x >= y\n"
-      "function eq(x: float, y: float) -> bool:\n"
-      "    return x == y\n"
-      "function ne(x: float, y: float) -> bool:\n"
-      "    return x != y\n"
-      "function boolNe(x: bool, y: bool) -> bool:\n"
-      "    return x != y\n"
-      "function recurse(x: float) -> float:\n"
-      "    return recurse(x)\n");
-  for (const char *instruction : {"fadd double", "fsub double", "fmul double",
-                                  "fdiv double", "fneg double", "fcmp olt",
-                                  "fcmp ole", "fcmp ogt", "fcmp oge",
-                                  "fcmp oeq", "fcmp une", "icmp ne i1",
-                                  "call double @recurse"})
+  const auto operators =
+      generate("function arithmetic(x: float, y: float) -> float:\n"
+               "    return -(x + y) * (x - y) / y\n"
+               "function lt(x: float, y: float) -> bool:\n"
+               "    return x < y\n"
+               "function le(x: float, y: float) -> bool:\n"
+               "    return x <= y\n"
+               "function gt(x: float, y: float) -> bool:\n"
+               "    return x > y\n"
+               "function ge(x: float, y: float) -> bool:\n"
+               "    return x >= y\n"
+               "function eq(x: float, y: float) -> bool:\n"
+               "    return x == y\n"
+               "function ne(x: float, y: float) -> bool:\n"
+               "    return x != y\n"
+               "function boolNe(x: bool, y: bool) -> bool:\n"
+               "    return x != y\n"
+               "function recurse(x: float) -> float:\n"
+               "    return recurse(x)\n");
+  for (const char *instruction :
+       {"fadd double", "fsub double", "fmul double", "fdiv double",
+        "fneg double", "fcmp olt", "fcmp ole", "fcmp ogt", "fcmp oge",
+        "fcmp oeq", "fcmp une", "icmp ne i1", "call double @recurse"})
     require(operators.find(instruction) != std::string::npos, instruction);
 
   // The default IRBuilder folds these constant expressions. NaN is unequal
   // to itself and all ordered comparisons with NaN must be false.
-  require(generate("(0.0 / 0.0) == (0.0 / 0.0)")
-                  .find("ret i1 false") != std::string::npos,
+  require(generate("(0.0 / 0.0) == (0.0 / 0.0)").find("ret i1 false") !=
+              std::string::npos,
           "NaN equality");
-  require(generate("(0.0 / 0.0) != (0.0 / 0.0)")
-                  .find("ret i1 true") != std::string::npos,
+  require(generate("(0.0 / 0.0) != (0.0 / 0.0)").find("ret i1 true") !=
+              std::string::npos,
           "NaN inequality");
   require(generate("(0.0 / 0.0) < 1.0").find("ret i1 false") !=
               std::string::npos,

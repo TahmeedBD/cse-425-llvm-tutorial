@@ -33,8 +33,8 @@ struct NumberExpr final : Expr {
   double value;
 
   explicit NumberExpr(Token token)
-      : Expr(ExprKind::Number, token.location), spelling(std::move(token.lexeme)),
-        value(token.number) {}
+      : Expr(ExprKind::Number, token.location),
+        spelling(std::move(token.lexeme)), value(token.number) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 
@@ -50,7 +50,8 @@ struct VariableExpr final : Expr {
   std::string name;
 
   explicit VariableExpr(Token token)
-      : Expr(ExprKind::Variable, token.location), name(std::move(token.lexeme)) {}
+      : Expr(ExprKind::Variable, token.location),
+        name(std::move(token.lexeme)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 
