@@ -108,6 +108,16 @@ int main() {
   expect(logical, TokenKind::Newline, "");
   expect(logical, TokenKind::Eof, "");
 
+  Lexer locals("let letter: bool = true");
+  expect(locals, TokenKind::Let, "let");
+  expect(locals, TokenKind::Identifier, "letter");
+  expect(locals, TokenKind::Symbol, ":");
+  expect(locals, TokenKind::Bool, "bool");
+  expect(locals, TokenKind::Symbol, "=");
+  expect(locals, TokenKind::True, "true");
+  expect(locals, TokenKind::Newline, "");
+  expect(locals, TokenKind::Eof, "");
+
   Lexer dot("point.x 1.foo . -2");
   expect(dot, TokenKind::Identifier, "point");
   expect(dot, TokenKind::Symbol, ".");

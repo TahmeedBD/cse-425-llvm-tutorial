@@ -214,6 +214,45 @@ else:
               as<BinaryExpr>(separateComparisons.right).op == "<",
           "logical operators separate comparisons");
 
+  auto locals = Parser(R"(function f(flag: bool) -> float:
+    let initial: float = if flag:
+        0
+    else:
+        1
+    total: float = initial
+    for i: float = 0, i < 2:
+        total = total + i
+        total == 0
+    total = if flag:
+        total + 1
+    else:
+        total
+    return total)")
+                    .parse();
+  const auto &statements = std::get<Function>(locals.items[0]).body.statements;
+  require(statements.size() == 5, "locals precede the explicit return");
+  const auto *initial =
+      dynamic_cast<const DeclarationStmt *>(statements[0].get());
+  require(initial && !initial->isMutable && initial->name == "initial" &&
+              initial->type == Type::Float &&
+              initial->initializer->kind == ExprKind::If,
+          "read-only declaration with conditional initializer");
+  const auto *total =
+      dynamic_cast<const DeclarationStmt *>(statements[1].get());
+  require(total && total->isMutable && total->name == "total" &&
+              as<VariableExpr>(total->initializer).name == "initial",
+          "keyword-free mutable declaration");
+  const auto *loop = dynamic_cast<const ForStmt *>(statements[2].get());
+  require(loop && loop->body.statements.size() == 2 &&
+              loop->body.statements[0]->kind == StatementKind::Assignment &&
+              loop->body.statements[1]->kind == StatementKind::Expression,
+          "assignment and equality produce different statements");
+  const auto *assignment =
+      dynamic_cast<const AssignmentStmt *>(statements[3].get());
+  require(assignment && assignment->name == "total" &&
+              assignment->value->kind == ExprKind::If,
+          "assignment accepts a conditional value");
+
   std::ostringstream output;
   Parser("1+2").parse().print(output);
   require(output.str() ==
@@ -253,6 +292,16 @@ else:
       "expected ':'");
   reject("function f() -> float:\n    for i: float = 0, false:\n        i",
          "explicit 'return'");
+  reject("function f() -> float:\n    let x = 0\n    return x", "expected ':'");
+  reject("function f() -> float:\n    x: float\n    return x", "expected '='");
+  reject("function f() -> float:\n    x: float =\n    return x",
+         "expected expression");
+  reject("function f() -> float:\n    x = y = 1\n    return x",
+         "expected end of assignment");
+  reject("function f() -> float:\n    return x = 1",
+         "expected end of return statement");
+  reject("x: float = 0", "expected end of expression");
+  reject("let x: float = 0", "expected expression");
   reject("1e+", "numeric exponent");
 
   try {

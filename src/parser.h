@@ -33,6 +33,9 @@ private:
   Parameter parseParameter();
   Type parseType();
   Block parseBlock();
+  std::unique_ptr<Statement> parseStatement();
+  std::unique_ptr<DeclarationStmt> parseDeclaration(bool isMutable);
+  std::unique_ptr<AssignmentStmt> parseAssignment();
   std::unique_ptr<ForStmt> parseFor();
   ExprPtr
   parseLineExpression(const char *endMessage = "expected end of expression");
@@ -45,6 +48,7 @@ private:
 
   Lexer lexer_;
   Token current_;
+  Token next_;
 };
 
 } // namespace toy

@@ -150,4 +150,65 @@ fi
 test ! -s "$test_dir/actual"
 grep -Fq "<stdin>:2:7: error: operator 'and' requires two bool operands" "$test_dir/error"
 
+cat > "$test_dir/locals.toy" <<'EOF'
+function fibonacci(n: float) -> float:
+    previous: float = 0
+    current: float = 1
+    for i: float = 0, i < n:
+        let next: float = previous + current
+        previous = current
+        current = next
+    return previous
+function scoped(limit: float) -> float:
+    total: float = 0
+    let stride: float = 2
+    for i: float = 0, i < limit, stride:
+        let stride: bool = i > 0
+        i: float = i + 1
+        i = i + 1
+        total = if stride:
+            total + i
+        else:
+            i
+    return total
+function toggled(n: float, initial: bool) -> bool:
+    value: bool = initial
+    for i: float = 0, i < n:
+        value = not value
+    return value
+fibonacci(0)
+fibonacci(1)
+fibonacci(10)
+scoped(5)
+scoped(0)
+toggled(3, true)
+toggled(4, true)
+EOF
+printf '0\n1\n55\n12\n0\nfalse\ntrue\n' > "$test_dir/expected"
+"$toy" --run "$test_dir/locals.toy" > "$test_dir/actual"
+diff -u "$test_dir/expected" "$test_dir/actual"
+"$toy" "$test_dir/locals.toy" > "$test_dir/plain.ll"
+"$toy" --opt "$test_dir/locals.toy" > "$test_dir/optimized.ll"
+grep -Fq 'alloca double' "$test_dir/plain.ll"
+grep -Fq 'alloca i1' "$test_dir/plain.ll"
+if grep -Eq ' (alloca|load|store) ' "$test_dir/optimized.ll"; then
+  echo 'Expected optimization to promote all local stack slots' >&2
+  exit 1
+fi
+grep -Eq 'phi i1' "$test_dir/optimized.ll"
+"$toy" --tokens "$test_dir/locals.toy" > "$test_dir/actual"
+grep -Fq 'LET "let"' "$test_dir/actual"
+"$toy" --ast "$test_dir/locals.toy" > "$test_dir/actual"
+grep -Fq 'Mutable previous: float' "$test_dir/actual"
+grep -Fq 'Let next: float' "$test_dir/actual"
+grep -Fq 'Assign previous' "$test_dir/actual"
+
+if printf '1\nfunction bad() -> float:\n    let x: float = 0\n    x = 1\n    return x\n' |
+  "$toy" --run > "$test_dir/actual" 2> "$test_dir/error"; then
+  echo 'Expected immutable assignment to fail before execution' >&2
+  exit 1
+fi
+test ! -s "$test_dir/actual"
+grep -Fq "<stdin>:4:5: error: cannot assign to read-only binding 'x'" "$test_dir/error"
+
 echo 'All CLI tests passed.'

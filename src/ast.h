@@ -15,7 +15,7 @@ namespace toy {
 enum class Type { Float, Bool };
 
 enum class ExprKind { Number, Boolean, Variable, Unary, Binary, Call, If };
-enum class StatementKind { Return, For, Expression };
+enum class StatementKind { Return, For, Expression, Declaration, Assignment };
 
 struct Expr {
   ExprKind kind;
@@ -121,6 +121,29 @@ struct ExpressionStmt final : Statement {
   explicit ExpressionStmt(ExprPtr value)
       : Statement(StatementKind::Expression, value->location),
         value(std::move(value)) {}
+  void print(std::ostream &out, unsigned depth) const override;
+};
+
+struct DeclarationStmt final : Statement {
+  std::string name;
+  Type type;
+  bool isMutable;
+  ExprPtr initializer;
+
+  DeclarationStmt(Token name, Type type, bool isMutable, ExprPtr initializer)
+      : Statement(StatementKind::Declaration, name.location),
+        name(std::move(name.lexeme)), type(type), isMutable(isMutable),
+        initializer(std::move(initializer)) {}
+  void print(std::ostream &out, unsigned depth) const override;
+};
+
+struct AssignmentStmt final : Statement {
+  std::string name;
+  ExprPtr value;
+
+  AssignmentStmt(Token name, ExprPtr value)
+      : Statement(StatementKind::Assignment, name.location),
+        name(std::move(name.lexeme)), value(std::move(value)) {}
   void print(std::ostream &out, unsigned depth) const override;
 };
 

@@ -37,6 +37,8 @@ const char *tokenName(TokenKind kind) {
     return "ELSE";
   case TokenKind::For:
     return "FOR";
+  case TokenKind::Let:
+    return "LET";
   case TokenKind::Float:
     return "FLOAT";
   case TokenKind::Bool:
@@ -270,6 +272,8 @@ Token Lexer::next() {
       token.kind = TokenKind::Else;
     else if (token.lexeme == "for")
       token.kind = TokenKind::For;
+    else if (token.lexeme == "let")
+      token.kind = TokenKind::Let;
     else if (token.lexeme == "float")
       token.kind = TokenKind::Float;
     else if (token.lexeme == "bool")

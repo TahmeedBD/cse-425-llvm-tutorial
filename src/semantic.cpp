@@ -67,7 +67,7 @@ SemanticModel SemanticAnalyzer::analyze(const Program &program) {
     if (const auto *function = std::get_if<Function>(&item)) {
       analyzeFunction(*function);
     } else {
-      variables_.clear();
+      variables_.reset();
       analyzeExpression(*std::get<ExprPtr>(item));
     }
   }
@@ -76,9 +76,9 @@ SemanticModel SemanticAnalyzer::analyze(const Program &program) {
 }
 
 void SemanticAnalyzer::analyzeFunction(const Function &function) {
-  variables_.clear();
+  variables_.reset();
   for (const auto &parameter : function.signature.parameters)
-    variables_.emplace(parameter.name, parameter.type);
+    variables_.declare(parameter.name, {parameter.type, false});
   analyzeBlock(function.body, function.signature.returnType);
 }
 
@@ -101,6 +101,12 @@ void SemanticAnalyzer::analyzeBlock(const Block &block, Type returnType) {
     case StatementKind::Expression:
       analyzeExpression(*static_cast<const ExpressionStmt &>(*statement).value);
       break;
+    case StatementKind::Declaration:
+      analyzeDeclaration(static_cast<const DeclarationStmt &>(*statement));
+      break;
+    case StatementKind::Assignment:
+      analyzeAssignment(static_cast<const AssignmentStmt &>(*statement));
+      break;
     }
   }
 }
@@ -111,15 +117,49 @@ void SemanticAnalyzer::analyzeFor(const ForStmt &loop, Type returnType) {
   if (analyzeExpression(*loop.initial) != Type::Float)
     fail(loop.initial->location, "for initializer must be float");
 
-  auto outer = variables_.extract(loop.counter);
-  variables_.emplace(loop.counter, loop.counterType);
+  variables_.push();
+  variables_.declare(loop.counter, {loop.counterType, false});
   if (analyzeExpression(*loop.condition) != Type::Bool)
     fail(loop.condition->location, "for condition must be bool");
   if (loop.step && analyzeExpression(*loop.step) != Type::Float)
     fail(loop.step->location, "for step must be float");
+  variables_.push();
   analyzeBlock(loop.body, returnType);
-  variables_.erase(loop.counter);
-  variables_.insert(std::move(outer));
+  variables_.pop();
+  variables_.pop();
+}
+
+const SemanticAnalyzer::LocalBinding &
+SemanticAnalyzer::findLocal(const std::string &name,
+                            SourceLocation location) const {
+  const auto *binding = variables_.find(name);
+  if (!binding)
+    fail(location, "unknown variable '" + name + "'");
+  return *binding;
+}
+
+void SemanticAnalyzer::analyzeDeclaration(const DeclarationStmt &declaration) {
+  const Type actual = analyzeExpression(*declaration.initializer);
+  if (actual != declaration.type)
+    fail(declaration.initializer->location,
+         "initializer for '" + declaration.name + "' expects " +
+             typeName(declaration.type) + ", found " + typeName(actual));
+  if (!variables_.declare(declaration.name,
+                          {declaration.type, declaration.isMutable}))
+    fail(declaration.location,
+         "duplicate local declaration '" + declaration.name + "'");
+}
+
+void SemanticAnalyzer::analyzeAssignment(const AssignmentStmt &assignment) {
+  const auto &target = findLocal(assignment.name, assignment.location);
+  if (!target.isMutable)
+    fail(assignment.location,
+         "cannot assign to read-only binding '" + assignment.name + "'");
+  const Type actual = analyzeExpression(*assignment.value);
+  if (actual != target.type)
+    fail(assignment.value->location, "assignment to '" + assignment.name +
+                                         "' expects " + typeName(target.type) +
+                                         ", found " + typeName(actual));
 }
 
 Type SemanticAnalyzer::analyzeExpression(const Expr &expression) {
@@ -136,10 +176,7 @@ Type SemanticAnalyzer::analyzeExpression(const Expr &expression) {
 
   case ExprKind::Variable: {
     const auto &variable = static_cast<const VariableExpr &>(expression);
-    const auto found = variables_.find(variable.name);
-    if (found == variables_.end())
-      fail(variable.location, "unknown variable '" + variable.name + "'");
-    result = found->second;
+    result = findLocal(variable.name, variable.location).type;
     break;
   }
 

@@ -10,6 +10,7 @@
 #include <llvm/Transforms/Scalar/GVN.h>
 #include <llvm/Transforms/Scalar/Reassociate.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
+#include <llvm/Transforms/Utils/Mem2Reg.h>
 
 #include <utility>
 
@@ -35,6 +36,7 @@ void optimizeIR(llvm::Module &module) {
   builder.crossRegisterProxies(loops, functions, callGraph, modules);
 
   llvm::FunctionPassManager passes;
+  passes.addPass(llvm::PromotePass());
   passes.addPass(llvm::InstCombinePass());
   passes.addPass(llvm::ReassociatePass());
   passes.addPass(llvm::GVNPass());

@@ -15,6 +15,7 @@ enum class TokenKind {
   If,
   Else,
   For,
+  Let,
   Float,
   Bool,
   True,

@@ -179,5 +179,36 @@ function probe(value: bool) -> bool:
   require(logic.find("xor i1 %c, true") != std::string::npos,
           "not inverts an i1 value");
 
+  const auto locals =
+      generate(R"(function update(limit: float, flag: bool) -> bool:
+    let stop: float = limit
+    result: bool = flag
+    for i: float = 0, i < stop:
+        term: float = i + 1
+        result = result or term > 2
+    return result)");
+  const auto entry = locals.find("\nentry:");
+  const auto header = locals.find("\nfor.header:");
+  const auto body = locals.find("\nfor.body:");
+  const auto exit = locals.find("\nfor.exit:");
+  const auto floatSlot = locals.find("%term.addr = alloca double");
+  const auto boolSlot = locals.find("%result.addr = alloca i1");
+  require(entry < floatSlot && floatSlot < header && entry < boolSlot &&
+              boolSlot < header,
+          "mutable locals allocate typed storage in the entry block");
+  require(locals.find("alloca", header) == std::string::npos &&
+              locals.find("%stop.addr") == std::string::npos,
+          "loop iterations and immutable locals need no extra allocation");
+  const auto initializeTerm = locals.find("store double", body);
+  require(body < initializeTerm && initializeTerm < exit &&
+              locals.find("load double, ptr %term.addr") != std::string::npos,
+          "loop locals initialize inside the loop and load when read");
+  require(
+      locals.find("store i1 %flag, ptr %result.addr") != std::string::npos &&
+          locals.find("store i1 %logic.value, ptr %result.addr") !=
+              std::string::npos &&
+          locals.find("load i1, ptr %result.addr", exit) != std::string::npos,
+      "Boolean assignments and reads use the same typed slot");
+
   std::cout << "All code generation tests passed.\n";
 }

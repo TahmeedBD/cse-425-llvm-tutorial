@@ -25,7 +25,7 @@ target_include_directories(toy_codegen SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
 target_compile_options(toy_codegen PUBLIC ${LLVM_DEFINITIONS_LIST})
 target_link_libraries(toy_codegen PUBLIC toy_semantic ${LLVM_LIBS})
 
-llvm_map_components_to_libnames(LLVM_BACKEND_LIBS passes instcombine scalaropts orcjit native)
+llvm_map_components_to_libnames(LLVM_BACKEND_LIBS passes instcombine scalaropts transformutils orcjit native)
 add_library(toy_backend src/optimizer.cpp src/jit.cpp)
 target_link_libraries(toy_backend PUBLIC toy_codegen PRIVATE ${LLVM_BACKEND_LIBS})
 

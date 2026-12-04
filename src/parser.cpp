@@ -29,7 +29,7 @@ int precedence(const Token &token) {
 } // namespace
 
 Parser::Parser(std::string source)
-    : lexer_(std::move(source)), current_(lexer_.next()) {
+    : lexer_(std::move(source)), current_(lexer_.next()), next_(lexer_.next()) {
   checkToken();
 }
 
@@ -44,8 +44,9 @@ void Parser::fail(const std::string &message) const {
 
 Token Parser::consume() {
   Token token = std::move(current_);
-  current_ = lexer_.next();
+  current_ = std::move(next_);
   checkToken();
+  next_ = lexer_.next();
   return token;
 }
 
@@ -127,8 +128,8 @@ Type Parser::parseType() {
 Block Parser::parseBlock() {
   const auto indent = expect(TokenKind::Indent, "expected indented body");
   Block block{indent.location, {}};
-  while (current_.kind == TokenKind::For)
-    block.statements.push_back(parseFor());
+  while (auto statement = parseStatement())
+    block.statements.push_back(std::move(statement));
 
   const auto keyword =
       expect(TokenKind::Return, "expected explicit 'return' statement");
@@ -137,6 +138,40 @@ Block Parser::parseBlock() {
       std::make_unique<ReturnStmt>(keyword.location, std::move(value)));
   expect(TokenKind::Dedent, "expected end of function body (one return only)");
   return block;
+}
+
+std::unique_ptr<Statement> Parser::parseStatement() {
+  if (current_.kind == TokenKind::For)
+    return parseFor();
+  if (current_.kind == TokenKind::Let) {
+    consume();
+    return parseDeclaration(false);
+  }
+  if (current_.kind == TokenKind::Identifier &&
+      next_.kind == TokenKind::Symbol) {
+    if (next_.lexeme == ":")
+      return parseDeclaration(true);
+    if (next_.lexeme == "=")
+      return parseAssignment();
+  }
+  return nullptr;
+}
+
+std::unique_ptr<DeclarationStmt> Parser::parseDeclaration(bool isMutable) {
+  auto name = expect(TokenKind::Identifier, "expected local name");
+  expectSymbol(":");
+  const Type type = parseType();
+  expectSymbol("=");
+  auto initializer = parseLineExpression("expected end of declaration");
+  return std::make_unique<DeclarationStmt>(std::move(name), type, isMutable,
+                                           std::move(initializer));
+}
+
+std::unique_ptr<AssignmentStmt> Parser::parseAssignment() {
+  auto name = consume();
+  expectSymbol("=");
+  auto value = parseLineExpression("expected end of assignment");
+  return std::make_unique<AssignmentStmt>(std::move(name), std::move(value));
 }
 
 std::unique_ptr<ForStmt> Parser::parseFor() {
@@ -158,8 +193,8 @@ std::unique_ptr<ForStmt> Parser::parseFor() {
   const auto indent = expect(TokenKind::Indent, "expected indented loop body");
   Block body{indent.location, {}};
   do {
-    if (current_.kind == TokenKind::For)
-      body.statements.push_back(parseFor());
+    if (auto statement = parseStatement())
+      body.statements.push_back(std::move(statement));
     else
       body.statements.push_back(
           std::make_unique<ExpressionStmt>(parseLineExpression()));

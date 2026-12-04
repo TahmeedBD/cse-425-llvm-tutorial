@@ -68,6 +68,17 @@ void ExpressionStmt::print(std::ostream &out, unsigned depth) const {
   value->print(out, depth + 1);
 }
 
+void DeclarationStmt::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << (isMutable ? "Mutable " : "Let ") << name << ": "
+                     << typeName(type) << '\n';
+  initializer->print(out, depth + 1);
+}
+
+void AssignmentStmt::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "Assign " << name << '\n';
+  value->print(out, depth + 1);
+}
+
 void Block::print(std::ostream &out, unsigned depth) const {
   indent(out, depth) << "Block\n";
   for (const auto &statement : statements)

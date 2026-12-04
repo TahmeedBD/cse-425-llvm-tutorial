@@ -147,6 +147,44 @@ int main() {
          "return i",
          "unknown variable 'i'");
 
+  analyze(R"(function f(original: float) -> float:
+    let initial: float = original
+    result: float = initial
+    for i: float = 0, i < 2, result:
+        let result: bool = result >= 0
+        i: float = i + 1
+        i = i + 1
+        result and i > 0
+    result = result + 1
+    return result)");
+  reject("function f() -> float:\n    x: float = true\n    return x",
+         "initializer for 'x' expects float, found bool");
+  reject("function f() -> bool:\n    x: bool = false\n    x = 1\n    return x",
+         "assignment to 'x' expects bool, found float");
+  reject(
+      "function f() -> float:\n    let x: float = 1\n    x = 2\n    return x",
+      "cannot assign to read-only binding 'x'");
+  reject("function f(x: float) -> float:\n    x = 2\n    return x",
+         "cannot assign to read-only binding 'x'");
+  reject("function f() -> float:\n    for i: float = 0, false:\n        i = "
+         "1\n    return 0",
+         "cannot assign to read-only binding 'i'");
+  reject("function f() -> float:\n    x = 1\n    return x",
+         "unknown variable 'x'");
+  reject("function f() -> float:\n    x: float = x + 1\n    return x",
+         "unknown variable 'x'");
+  reject("function f() -> float:\n    x: float = 0\n    let x: bool = false\n  "
+         "  return x",
+         "duplicate local declaration 'x'");
+  reject("function f(x: float) -> float:\n    x: float = 0\n    return x",
+         "duplicate local declaration 'x'");
+  reject("function f() -> float:\n    for i: float = 0, false:\n        x: "
+         "float = i\n    return x",
+         "unknown variable 'x'");
+  reject("function f() -> float:\n    for i: float = 0, false, x:\n        x: "
+         "float = i\n    return 0",
+         "unknown variable 'x'");
+
   try {
     auto invalid = Parser("function f() -> float:\n    return 1.0\n"
                           "function g() -> float:\n    return unknown")

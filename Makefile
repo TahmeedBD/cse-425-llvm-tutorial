@@ -9,12 +9,12 @@ CODEGEN = src/codegen.cpp
 COMPILER = $(FRONTEND) $(SEMANTIC) $(CODEGEN)
 BACKEND = src/optimizer.cpp src/jit.cpp
 SRC = toy.cpp $(COMPILER) $(BACKEND)
-HEADERS = src/lexer.h src/parser.h src/ast.h src/semantic.h src/codegen.h
+HEADERS = src/lexer.h src/parser.h src/ast.h src/semantic.h src/codegen.h src/local_scopes.h
 BACKEND_HEADERS = src/optimizer.h src/jit.h
 # Treat third-party LLVM headers as system headers; retain warnings for our code.
 LLVM_CXXFLAGS = $(patsubst -I%,-isystem %,$(shell $(LLVM_CONFIG) --cxxflags))
 LLVM_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis)
-LLVM_BACKEND_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis passes instcombine scalaropts orcjit native)
+LLVM_BACKEND_LDFLAGS = $(shell $(LLVM_CONFIG) --ldflags --system-libs --libs core analysis passes instcombine scalaropts transformutils orcjit native)
 
 LEXER_TEST = build/lexer-test
 PARSER_TEST = build/parser-test
