@@ -51,7 +51,7 @@ let threshold: int = 10
 
 - All named function parameters, return types and ordinary variable declarations MUST have explicit types. No implicit declaration-level type inference.
 - The compiler MUST still determine and check the types of subexpressions from the explicit declarations, literals and operator rules. This is normal type checking, not optional declaration annotations.
-- `let` is the proposed canonical declaration keyword. Binding mutability and reassignment syntax are not finalized; immutable-by-default is preferred.
+- Local declarations use `name: type = expression` for a mutable binding and `let name: type = expression` for a read-only binding. Both require an initializer. Reassignment uses the statement `name = expression`.
 - One canonical function call syntax for ordinary free functions; no implicit receiver or hidden dispatch.
 
 ### 3.3 Explicit returns and unit
@@ -292,3 +292,21 @@ Comparisons bind more tightly than `not`, which binds more tightly than `and`
 and then `or`. Thus `not x < y` means `not (x < y)`. Parentheses allow a
 negation to be used directly as a comparison operand. Arithmetic and comparison
 operators retain their established precedence rules. [Chapter 6 implementation notes](CHAPTER_06.md)
+
+### Chapter 7 scope decisions
+
+Function and loop bodies can declare `float` and `bool` locals. The declared
+name becomes visible after its initializer. An assignment targets the nearest
+visible binding, which must be mutable. Both the initializer and assigned value
+must have the binding's declared type. Parameters and loop counters are
+read-only.
+
+Each function has a scope shared by its parameters and body. A loop introduces
+a counter scope and a nested body scope. A declaration can shadow a name in an
+enclosing scope. Duplicate declarations in a single scope are rejected. The
+loop condition and step see the counter and enclosing bindings. The initializer
+for the counter runs in the enclosing scope.
+
+The compiler lowers mutable locals to typed entry-block stack slots. LLVM's
+`mem2reg` pass promotes those slots to SSA values in `--opt` and `--run`.
+Read-only bindings use SSA values directly. [Chapter 7 implementation notes](CHAPTER_07.md)

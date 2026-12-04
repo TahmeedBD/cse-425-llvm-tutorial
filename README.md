@@ -2,14 +2,16 @@
 
 This project develops a reusable language implementation alongside the LLVM Kaleidoscope tutorial. [LLVM tutorial](https://llvm.org/docs/tutorial/MyFirstLanguageFrontend/index.html) · [Language design](docs/LANGUAGE_DESIGN.md)
 
-Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md), [Chapter 5](docs/CHAPTER_05.md) and [Chapter 6](docs/CHAPTER_06.md).
+Implementation notes for [Chapter 1](docs/CHAPTER_01.md), [Chapter 2](docs/CHAPTER_02.md), [Chapter 3](docs/CHAPTER_03.md), [Chapter 4](docs/CHAPTER_04.md), [Chapter 5](docs/CHAPTER_05.md), [Chapter 6](docs/CHAPTER_06.md) and [Chapter 7](docs/CHAPTER_07.md).
 
-## Current milestone — Chapter 6 Boolean operators
+## Current milestone — Chapter 7 local variables
 
 The compiler parses source, checks names and types, and emits verified LLVM IR.
 It supports typed float and bool functions, explicit returns, arithmetic,
 comparisons, short-circuit Boolean operators, conditional expressions, `for`
-statements, and forward calls within a source file.
+statements, and forward calls within a source file. Local declarations use
+`x: float = 0` for a mutable binding and `let x: float = 0` for a read-only
+binding. Assignments such as `x = x + 1` are statements.
 Use the optimizer to inspect optimized LLVM IR or run standalone expressions
 as native code through LLVM's JIT.
 
