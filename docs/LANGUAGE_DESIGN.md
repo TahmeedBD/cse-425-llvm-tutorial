@@ -279,3 +279,16 @@ explicit return.
 
 The compiler lowers these constructs to LLVM branches and PHI nodes, and the
 existing JIT executes the generated control flow. [Chapter 5 implementation notes](CHAPTER_05.md)
+
+### Chapter 6 scope decisions
+
+The language provides three reserved Boolean operators, `not`, `and`, and
+`or`, with one spelling and fixed precedence for each. They take `bool`
+operands and produce `bool`. The compiler statically checks every operand.
+At runtime `and` and `or` evaluate the left operand first, then evaluate the
+right only when its value is needed.
+
+Comparisons bind more tightly than `not`, which binds more tightly than `and`
+and then `or`. Thus `not x < y` means `not (x < y)`. Parentheses allow a
+negation to be used directly as a comparison operand. Arithmetic and comparison
+operators retain their established precedence rules. [Chapter 6 implementation notes](CHAPTER_06.md)
