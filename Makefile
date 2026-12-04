@@ -22,9 +22,9 @@ all: $(TARGET)
 
 # Only LLVM-dependent targets require the selected LLVM toolchain.
 check-llvm:
-	@version="$($(LLVM_CONFIG) --version)" || exit 1; \
-	case "$version" in 21.1|21.1.*) ;; \
-	  *) echo "error: LLVM 21.1 required, found $version" >&2; exit 1;; \
+	@version="$$($(LLVM_CONFIG) --version)" || exit 1; \
+	case "$$version" in 21.1|21.1.*) ;; \
+	  *) echo "error: LLVM 21.1 required, found $$version" >&2; exit 1;; \
 	esac
 
 $(TARGET): $(SRC) $(HEADERS) | check-llvm
