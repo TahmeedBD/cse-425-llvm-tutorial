@@ -14,8 +14,8 @@ namespace toy {
 
 enum class Type { Float, Bool };
 
-enum class ExprKind { Number, Boolean, Variable, Unary, Binary, Call };
-enum class StatementKind { Return };
+enum class ExprKind { Number, Boolean, Variable, Unary, Binary, Call, If };
+enum class StatementKind { Return, For, Expression };
 
 struct Expr {
   ExprKind kind;
@@ -86,6 +86,18 @@ struct CallExpr final : Expr {
   void print(std::ostream &out, unsigned depth) const override;
 };
 
+struct IfExpr final : Expr {
+  ExprPtr condition;
+  ExprPtr thenValue;
+  ExprPtr elseValue;
+
+  IfExpr(SourceLocation location, ExprPtr condition, ExprPtr thenValue,
+         ExprPtr elseValue)
+      : Expr(ExprKind::If, location), condition(std::move(condition)),
+        thenValue(std::move(thenValue)), elseValue(std::move(elseValue)) {}
+  void print(std::ostream &out, unsigned depth) const override;
+};
+
 struct Statement {
   StatementKind kind;
   SourceLocation location;
@@ -103,10 +115,36 @@ struct ReturnStmt final : Statement {
   void print(std::ostream &out, unsigned depth) const override;
 };
 
+struct ExpressionStmt final : Statement {
+  ExprPtr value;
+
+  explicit ExpressionStmt(ExprPtr value)
+      : Statement(StatementKind::Expression, value->location),
+        value(std::move(value)) {}
+  void print(std::ostream &out, unsigned depth) const override;
+};
+
 struct Block {
   SourceLocation location;
   std::vector<std::unique_ptr<Statement>> statements;
   void print(std::ostream &out, unsigned depth) const;
+};
+
+struct ForStmt final : Statement {
+  std::string counter;
+  Type counterType;
+  ExprPtr initial;
+  ExprPtr condition;
+  ExprPtr step;
+  Block body;
+
+  ForStmt(SourceLocation location, std::string counter, Type counterType,
+          ExprPtr initial, ExprPtr condition, ExprPtr step, Block body)
+      : Statement(StatementKind::For, location), counter(std::move(counter)),
+        counterType(counterType), initial(std::move(initial)),
+        condition(std::move(condition)), step(std::move(step)),
+        body(std::move(body)) {}
+  void print(std::ostream &out, unsigned depth) const override;
 };
 
 struct Parameter {

@@ -33,6 +33,11 @@ private:
   Parameter parseParameter();
   Type parseType();
   Block parseBlock();
+  std::unique_ptr<ForStmt> parseFor();
+  ExprPtr
+  parseLineExpression(const char *endMessage = "expected end of expression");
+  ExprPtr parseIf();
+  ExprPtr parseBranch();
   ExprPtr parseExpression(int minPrecedence = 0);
   ExprPtr parseUnary();
   ExprPtr parsePrimary();

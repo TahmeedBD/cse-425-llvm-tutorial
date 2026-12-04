@@ -79,20 +79,47 @@ void SemanticAnalyzer::analyzeFunction(const Function &function) {
   variables_.clear();
   for (const auto &parameter : function.signature.parameters)
     variables_.emplace(parameter.name, parameter.type);
+  analyzeBlock(function.body, function.signature.returnType);
+}
 
-  for (const auto &statement : function.body.statements) {
-    if (statement->kind != StatementKind::Return)
-      fail(statement->location, "unsupported statement in function body");
-
-    const auto &returnStatement = static_cast<const ReturnStmt &>(*statement);
-    const Type actual = analyzeExpression(*returnStatement.value);
-    const Type expected = function.signature.returnType;
-    if (actual != expected) {
-      fail(returnStatement.value->location,
-           "return type mismatch: expected " + std::string(typeName(expected)) +
-               ", found " + typeName(actual));
+void SemanticAnalyzer::analyzeBlock(const Block &block, Type returnType) {
+  for (const auto &statement : block.statements) {
+    switch (statement->kind) {
+    case StatementKind::Return: {
+      const auto &value = *static_cast<const ReturnStmt &>(*statement).value;
+      const Type actual = analyzeExpression(value);
+      if (actual != returnType) {
+        fail(value.location, "return type mismatch: expected " +
+                                 std::string(typeName(returnType)) +
+                                 ", found " + typeName(actual));
+      }
+      break;
+    }
+    case StatementKind::For:
+      analyzeFor(static_cast<const ForStmt &>(*statement), returnType);
+      break;
+    case StatementKind::Expression:
+      analyzeExpression(*static_cast<const ExpressionStmt &>(*statement).value);
+      break;
     }
   }
+}
+
+void SemanticAnalyzer::analyzeFor(const ForStmt &loop, Type returnType) {
+  if (loop.counterType != Type::Float)
+    fail(loop.location, "for counter must be declared float");
+  if (analyzeExpression(*loop.initial) != Type::Float)
+    fail(loop.initial->location, "for initializer must be float");
+
+  auto outer = variables_.extract(loop.counter);
+  variables_.emplace(loop.counter, loop.counterType);
+  if (analyzeExpression(*loop.condition) != Type::Bool)
+    fail(loop.condition->location, "for condition must be bool");
+  if (loop.step && analyzeExpression(*loop.step) != Type::Float)
+    fail(loop.step->location, "for step must be float");
+  analyzeBlock(loop.body, returnType);
+  variables_.erase(loop.counter);
+  variables_.insert(std::move(outer));
 }
 
 Type SemanticAnalyzer::analyzeExpression(const Expr &expression) {
@@ -176,6 +203,20 @@ Type SemanticAnalyzer::analyzeExpression(const Expr &expression) {
       }
     }
     result = signature->returnType;
+    break;
+  }
+
+  case ExprKind::If: {
+    const auto &conditional = static_cast<const IfExpr &>(expression);
+    if (analyzeExpression(*conditional.condition) != Type::Bool)
+      fail(conditional.condition->location, "if condition must be bool");
+    const Type thenType = analyzeExpression(*conditional.thenValue);
+    const Type elseType = analyzeExpression(*conditional.elseValue);
+    if (thenType != elseType)
+      fail(conditional.elseValue->location,
+           "if branches must have the same type: found " +
+               std::string(typeName(thenType)) + " and " + typeName(elseType));
+    result = thenType;
     break;
   }
   }

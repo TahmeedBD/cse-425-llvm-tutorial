@@ -35,8 +35,11 @@ private:
   llvm::Type *llvmType(Type type);
   llvm::Function *declareFunction(const Signature &signature);
   void generateFunction(const Function &function);
+  void generateBlock(const Block &block);
+  void generateFor(const ForStmt &loop);
   void generateTopLevelExpression(const Expr &expression);
   llvm::Value *generateExpression(const Expr &expression);
+  llvm::Value *generateIf(const IfExpr &conditional);
   void verifyFunction(const llvm::Function &function,
                       SourceLocation location) const;
 
@@ -132,15 +135,88 @@ void CodeGenerator::generateFunction(const Function &function) {
     ++parameter;
   }
 
-  for (const auto &statement : function.body.statements) {
-    if (statement->kind != StatementKind::Return)
-      fail(statement->location, "unsupported statement during code generation");
-    const auto &returnStatement = static_cast<const ReturnStmt &>(*statement);
-    auto *value = generateExpression(*returnStatement.value);
-    builder_.CreateRet(value);
-  }
-
+  generateBlock(function.body);
   verifyFunction(*irFunction, function.signature.location);
+}
+
+void CodeGenerator::generateBlock(const Block &block) {
+  for (const auto &statement : block.statements) {
+    switch (statement->kind) {
+    case StatementKind::Return:
+      builder_.CreateRet(generateExpression(
+          *static_cast<const ReturnStmt &>(*statement).value));
+      break;
+    case StatementKind::For:
+      generateFor(static_cast<const ForStmt &>(*statement));
+      break;
+    case StatementKind::Expression:
+      generateExpression(
+          *static_cast<const ExpressionStmt &>(*statement).value);
+      break;
+    }
+  }
+}
+
+void CodeGenerator::generateFor(const ForStmt &loop) {
+  auto *initial = generateExpression(*loop.initial);
+  auto *preheader = builder_.GetInsertBlock();
+  auto *function = preheader->getParent();
+  auto &context = builder_.getContext();
+  auto *header = llvm::BasicBlock::Create(context, "for.header", function);
+  auto *body = llvm::BasicBlock::Create(context, "for.body", function);
+  auto *exit = llvm::BasicBlock::Create(context, "for.exit", function);
+
+  builder_.CreateBr(header);
+  builder_.SetInsertPoint(header);
+  auto *counter =
+      builder_.CreatePHI(llvmType(loop.counterType), 2, loop.counter);
+  counter->addIncoming(initial, preheader);
+
+  auto outer = variables_.extract(loop.counter);
+  variables_.emplace(loop.counter, counter);
+  auto *condition = generateExpression(*loop.condition);
+  builder_.CreateCondBr(condition, body, exit);
+
+  builder_.SetInsertPoint(body);
+  generateBlock(loop.body);
+  llvm::Value *step = loop.step
+                          ? generateExpression(*loop.step)
+                          : llvm::ConstantFP::get(counter->getType(), 1.0);
+  auto *next = builder_.CreateFAdd(counter, step, "for.next");
+  // Nested control flow can leave the builder in a different body block.
+  counter->addIncoming(next, builder_.GetInsertBlock());
+  builder_.CreateBr(header);
+
+  variables_.erase(loop.counter);
+  variables_.insert(std::move(outer));
+  builder_.SetInsertPoint(exit);
+}
+
+llvm::Value *CodeGenerator::generateIf(const IfExpr &conditional) {
+  auto *condition = generateExpression(*conditional.condition);
+  auto *function = builder_.GetInsertBlock()->getParent();
+  auto &context = builder_.getContext();
+  auto *thenBlock = llvm::BasicBlock::Create(context, "if.then", function);
+  auto *elseBlock = llvm::BasicBlock::Create(context, "if.else", function);
+  auto *merge = llvm::BasicBlock::Create(context, "if.merge", function);
+  builder_.CreateCondBr(condition, thenBlock, elseBlock);
+
+  builder_.SetInsertPoint(thenBlock);
+  auto *thenValue = generateExpression(*conditional.thenValue);
+  builder_.CreateBr(merge);
+  auto *thenEnd = builder_.GetInsertBlock();
+
+  builder_.SetInsertPoint(elseBlock);
+  auto *elseValue = generateExpression(*conditional.elseValue);
+  builder_.CreateBr(merge);
+  auto *elseEnd = builder_.GetInsertBlock();
+
+  builder_.SetInsertPoint(merge);
+  auto *result = builder_.CreatePHI(llvmType(semantics_.typeOf(conditional)), 2,
+                                    "if.value");
+  result->addIncoming(thenValue, thenEnd);
+  result->addIncoming(elseValue, elseEnd);
+  return result;
 }
 
 void CodeGenerator::generateTopLevelExpression(const Expr &expression) {
@@ -238,6 +314,9 @@ llvm::Value *CodeGenerator::generateExpression(const Expr &expression) {
       arguments.push_back(generateExpression(*argument));
     return builder_.CreateCall(callee, arguments, "calltmp");
   }
+
+  case ExprKind::If:
+    return generateIf(static_cast<const IfExpr &>(expression));
   }
 
   fail(expression.location, "internal error: unknown expression kind");

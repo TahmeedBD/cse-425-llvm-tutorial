@@ -81,4 +81,45 @@ grep -Fxq 'Function later' "$test_dir/actual"
 "$toy" --tokens "$test_dir/run.toy" > "$test_dir/actual"
 grep -Fq 'FUNCTION "function"' "$test_dir/actual"
 
+cat > "$test_dir/control.toy" <<'EOF'
+fib(8)
+function fib(n: float) -> float:
+    return if n < 2:
+        n
+    else:
+        fib(n - 1) + fib(n - 2)
+function repeat(n: float) -> float:
+    for n: float = n, n > 0, -1:
+        for i: float = 0, i < n:
+            if i == 0:
+                fib(i)
+            else:
+                n
+    return n
+repeat(4)
+repeat(0)
+if repeat(-1) < 0:
+    if fib(2) == 1:
+        true
+    else:
+        false
+else:
+    false
+EOF
+printf '21\n4\n0\ntrue\n' > "$test_dir/expected"
+"$toy" --run "$test_dir/control.toy" > "$test_dir/actual"
+diff -u "$test_dir/expected" "$test_dir/actual"
+"$toy" --run < "$test_dir/control.toy" > "$test_dir/actual"
+diff -u "$test_dir/expected" "$test_dir/actual"
+
+if printf '1\nif 0:\n    2\nelse:\n    3\n' |
+  "$toy" --run > "$test_dir/actual" 2> "$test_dir/error"; then
+  echo 'Expected a Boolean condition error before execution' >&2
+  exit 1
+else
+  test "$?" -eq 1
+fi
+test ! -s "$test_dir/actual"
+grep -Fq '<stdin>:2:4: error: if condition must be bool' "$test_dir/error"
+
 echo 'All CLI tests passed.'

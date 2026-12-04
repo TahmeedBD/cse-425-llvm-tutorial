@@ -104,6 +104,40 @@ int main() {
          "requires two float operands");
   reject("function f() -> bool:\n    return true == 1.0", "same type");
 
+  auto conditional = Parser("if false:\n    true\nelse:\n    false").parse();
+  const auto conditionalModel = SemanticAnalyzer().analyze(conditional);
+  require(conditionalModel.typeOf(*std::get<ExprPtr>(conditional.items[0])) ==
+              Type::Bool,
+          "conditional receives the branch type");
+  reject("if 1:\n    2\nelse:\n    3", "if condition must be bool");
+  reject("if true:\n    2\nelse:\n    false",
+         "if branches must have the same type");
+  reject("if true:\n    2\nelse:\n    absent", "unknown variable 'absent'");
+  analyze("function f(i: bool) -> bool:\n"
+          "    for i: float = 0, i < 2:\n"
+          "        for i: float = i, i < 2:\n"
+          "            i + 1\n"
+          "        i + 2\n"
+          "    return i");
+  reject("function f() -> float:\n    for i: bool = 0, false:\n        i\n    "
+         "return 0",
+         "for counter must be declared float");
+  reject("function f() -> float:\n    for i: float = true, false:\n        i\n "
+         "   return 0",
+         "for initializer must be float");
+  reject("function f() -> float:\n    for i: float = 0, 1:\n        i\n    "
+         "return 0",
+         "for condition must be bool");
+  reject("function f() -> float:\n    for i: float = 0, false, true:\n        "
+         "i\n    return 0",
+         "for step must be float");
+  reject("function f() -> float:\n    for i: float = i, false:\n        i\n    "
+         "return 0",
+         "unknown variable 'i'");
+  reject("function f() -> float:\n    for i: float = 0, false:\n        i\n    "
+         "return i",
+         "unknown variable 'i'");
+
   try {
     auto invalid = Parser("function f() -> float:\n    return 1.0\n"
                           "function g() -> float:\n    return unknown")

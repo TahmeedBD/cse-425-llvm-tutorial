@@ -90,6 +90,15 @@ int main() {
   expect(booleans, TokenKind::Newline, "");
   expect(booleans, TokenKind::Eof, "");
 
+  Lexer control("if else for iffy elsewhere format");
+  expect(control, TokenKind::If, "if");
+  expect(control, TokenKind::Else, "else");
+  expect(control, TokenKind::For, "for");
+  for (const char *name : {"iffy", "elsewhere", "format"})
+    expect(control, TokenKind::Identifier, name);
+  expect(control, TokenKind::Newline, "");
+  expect(control, TokenKind::Eof, "");
+
   Lexer dot("point.x 1.foo . -2");
   expect(dot, TokenKind::Identifier, "point");
   expect(dot, TokenKind::Symbol, ".");

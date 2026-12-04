@@ -62,9 +62,7 @@ Program Parser::parse() {
     if (current_.kind == TokenKind::Function) {
       program.items.emplace_back(parseFunction());
     } else {
-      auto expression = parseExpression();
-      expect(TokenKind::Newline, "expected end of expression");
-      program.items.emplace_back(std::move(expression));
+      program.items.emplace_back(parseLineExpression());
     }
   }
   return program;
@@ -120,14 +118,75 @@ Type Parser::parseType() {
 Block Parser::parseBlock() {
   const auto indent = expect(TokenKind::Indent, "expected indented body");
   Block block{indent.location, {}};
+  while (current_.kind == TokenKind::For)
+    block.statements.push_back(parseFor());
+
   const auto keyword =
       expect(TokenKind::Return, "expected explicit 'return' statement");
-  auto value = parseExpression();
-  expect(TokenKind::Newline, "expected end of return statement");
+  auto value = parseLineExpression("expected end of return statement");
   block.statements.push_back(
       std::make_unique<ReturnStmt>(keyword.location, std::move(value)));
   expect(TokenKind::Dedent, "expected end of function body (one return only)");
   return block;
+}
+
+std::unique_ptr<ForStmt> Parser::parseFor() {
+  const auto keyword = expect(TokenKind::For, "expected 'for'");
+  auto counter = expect(TokenKind::Identifier, "expected loop counter name");
+  expectSymbol(":");
+  const Type type = parseType();
+  expectSymbol("=");
+  auto initial = parseExpression();
+  expectSymbol(",");
+  auto condition = parseExpression();
+  ExprPtr step;
+  if (isSymbol(",")) {
+    consume();
+    step = parseExpression();
+  }
+  expectSymbol(":");
+  expect(TokenKind::Newline, "expected newline after for header");
+  const auto indent = expect(TokenKind::Indent, "expected indented loop body");
+  Block body{indent.location, {}};
+  do {
+    if (current_.kind == TokenKind::For)
+      body.statements.push_back(parseFor());
+    else
+      body.statements.push_back(
+          std::make_unique<ExpressionStmt>(parseLineExpression()));
+  } while (current_.kind != TokenKind::Dedent);
+  consume();
+  return std::make_unique<ForStmt>(
+      keyword.location, std::move(counter.lexeme), type, std::move(initial),
+      std::move(condition), std::move(step), std::move(body));
+}
+
+ExprPtr Parser::parseLineExpression(const char *endMessage) {
+  // An indented expression consumes its final newline inside the last branch.
+  if (current_.kind == TokenKind::If)
+    return parseIf();
+  auto expression = parseExpression();
+  expect(TokenKind::Newline, endMessage);
+  return expression;
+}
+
+ExprPtr Parser::parseIf() {
+  const auto keyword = expect(TokenKind::If, "expected 'if'");
+  auto condition = parseExpression();
+  auto thenValue = parseBranch();
+  expect(TokenKind::Else, "expected 'else' branch for if expression");
+  auto elseValue = parseBranch();
+  return std::make_unique<IfExpr>(keyword.location, std::move(condition),
+                                  std::move(thenValue), std::move(elseValue));
+}
+
+ExprPtr Parser::parseBranch() {
+  expectSymbol(":");
+  expect(TokenKind::Newline, "expected newline before conditional branch");
+  expect(TokenKind::Indent, "expected indented conditional branch");
+  auto value = parseLineExpression();
+  expect(TokenKind::Dedent, "expected end of conditional branch");
+  return value;
 }
 
 // Precedence climbing: the right operand accepts only tighter operators,

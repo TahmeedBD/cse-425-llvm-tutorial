@@ -123,5 +123,35 @@ int main() {
                   .find("call double @later") != std::string::npos,
           "top-level call before function definition");
 
+  const auto control =
+      generate(R"(function control(n: float, flag: bool) -> bool:
+    for i: float = 0, i < n:
+        for j: float = i, j < n, 2:
+            j
+        if flag:
+            i + 1
+        else:
+            i - 1
+    return if flag:
+        if n > 0:
+            true
+        else:
+            false
+    else:
+        n < 0)");
+  require(control.find("br i1 %flag, label %if.then") != std::string::npos,
+          "condition becomes a Boolean branch");
+  require(control.find("phi i1") != std::string::npos,
+          "Boolean branch results merge in an i1 phi");
+  require(control.find("phi double") != std::string::npos,
+          "float branch results and loop counters use double phis");
+  require(control.find("br i1 %cmptmp, label %for.body, label %for.exit") !=
+              std::string::npos,
+          "loop header tests before entering the body");
+  require(control.find("fadd double %j, 2.000000e+00") != std::string::npos,
+          "explicit step updates the inner loop counter");
+  require(control.find("fadd double %i, 1.000000e+00") != std::string::npos,
+          "default step updates the outer loop counter");
+
   std::cout << "All code generation tests passed.\n";
 }

@@ -43,6 +43,8 @@ public:
 private:
   Type analyzeExpression(const Expr &expression);
   void analyzeFunction(const Function &function);
+  void analyzeBlock(const Block &block, Type returnType);
+  void analyzeFor(const ForStmt &loop, Type returnType);
   [[noreturn]] void fail(SourceLocation location,
                          const std::string &message) const;
 

@@ -136,6 +136,54 @@ int main() {
   require(as<CallExpr>(std::get<ExprPtr>(args.items[1])).arguments.size() == 2,
           "multiple arguments");
 
+  auto control = Parser(R"(function f(n: float) -> float:
+    for i: float = 0, i < n, 0.5:
+        for j: float = i, j < n:
+            j
+        if false:
+            1
+        else:
+            i
+    return if n < 0:
+        -n
+    else:
+        n
+if true:
+    1
+else:
+    2)")
+                     .parse();
+  require(control.items.size() == 2, "dedent after a multiline return");
+  const auto &controlBody = std::get<Function>(control.items[0]).body;
+  require(controlBody.statements.size() == 2,
+          "loop followed by explicit return");
+  const auto *outer =
+      dynamic_cast<const ForStmt *>(controlBody.statements[0].get());
+  require(outer && outer->counter == "i" && outer->counterType == Type::Float &&
+              outer->body.statements.size() == 2,
+          "typed loop header and body");
+  require(as<NumberExpr>(outer->step).value == 0.5, "explicit loop step");
+  const auto *inner =
+      dynamic_cast<const ForStmt *>(outer->body.statements[0].get());
+  require(inner && !inner->step && inner->counter == "j", "nested loop");
+  const auto *bodyExpression =
+      dynamic_cast<const ExpressionStmt *>(outer->body.statements[1].get());
+  require(
+      bodyExpression &&
+          as<VariableExpr>(as<IfExpr>(bodyExpression->value).elseValue).name ==
+              "i",
+      "conditional in a loop body");
+  const auto *controlReturn =
+      dynamic_cast<const ReturnStmt *>(controlBody.statements[1].get());
+  require(controlReturn &&
+              as<UnaryExpr>(as<IfExpr>(controlReturn->value).thenValue).op ==
+                  "-",
+          "conditional return");
+  require(
+      as<NumberExpr>(as<IfExpr>(std::get<ExprPtr>(control.items[1])).elseValue)
+              .value == 2.0,
+      "top-level conditional at EOF");
+
   std::ostringstream output;
   Parser("1+2").parse().print(output);
   require(output.str() ==
@@ -161,6 +209,15 @@ int main() {
   reject("function f() -> float:\n    return 1\n    return 2",
          "one return only");
   reject("return 1", "expected expression");
+  reject("if true:\n    1", "expected 'else'");
+  reject("if true:\n1\nelse:\n    2", "expected indented conditional branch");
+  reject("if true:\n    1\n    else:\n        2",
+         "expected end of conditional branch");
+  reject(
+      "function f() -> float:\n    for i = 0, false:\n        i\n    return 0",
+      "expected ':'");
+  reject("function f() -> float:\n    for i: float = 0, false:\n        i",
+         "explicit 'return'");
   reject("1e+", "numeric exponent");
 
   try {

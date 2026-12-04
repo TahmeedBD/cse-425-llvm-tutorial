@@ -48,8 +48,23 @@ void CallExpr::print(std::ostream &out, unsigned depth) const {
     argument->print(out, depth + 1);
 }
 
+void IfExpr::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "If\n";
+  indent(out, depth + 1) << "Condition\n";
+  condition->print(out, depth + 2);
+  indent(out, depth + 1) << "Then\n";
+  thenValue->print(out, depth + 2);
+  indent(out, depth + 1) << "Else\n";
+  elseValue->print(out, depth + 2);
+}
+
 void ReturnStmt::print(std::ostream &out, unsigned depth) const {
   indent(out, depth) << "Return\n";
+  value->print(out, depth + 1);
+}
+
+void ExpressionStmt::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "ExpressionStatement\n";
   value->print(out, depth + 1);
 }
 
@@ -57,6 +72,20 @@ void Block::print(std::ostream &out, unsigned depth) const {
   indent(out, depth) << "Block\n";
   for (const auto &statement : statements)
     statement->print(out, depth + 1);
+}
+
+void ForStmt::print(std::ostream &out, unsigned depth) const {
+  indent(out, depth) << "For " << counter << ": " << typeName(counterType)
+                     << '\n';
+  indent(out, depth + 1) << "Initial\n";
+  initial->print(out, depth + 2);
+  indent(out, depth + 1) << "Condition\n";
+  condition->print(out, depth + 2);
+  if (step) {
+    indent(out, depth + 1) << "Step\n";
+    step->print(out, depth + 2);
+  }
+  body.print(out, depth + 1);
 }
 
 void Function::print(std::ostream &out, unsigned depth) const {
